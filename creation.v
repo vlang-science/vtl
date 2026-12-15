@@ -9,8 +9,11 @@ pub enum MeshgridIndexing {
 }
 
 // CreationOptions carries the runtime options shared by the validated root
-// creation helpers. The element type remains a generic type argument, so there
-// is no runtime dtype option.
+// creation helpers. The element dtype is the generic type argument T; V has no
+// runtime dtype selection, so a request for another dtype is expressed by
+// instantiating the helper with that type. Only `cpu` is available for tensor
+// creation today; accelerator tensors are created through backend-specific
+// APIs. `memory` selects the physical layout and defaults to row-major.
 @[params]
 pub struct CreationOptions {
 pub:
@@ -72,6 +75,98 @@ pub fn ones_on[T](shape []int, options CreationOptions) !&Tensor[T] {
 pub fn full_on[T](shape []int, value T, options CreationOptions) !&Tensor[T] {
 	validate_creation_options[T](options, shape)!
 	return full[T](shape, value, TensorData{ memory: options.memory })
+}
+
+// eye_on creates a 2-D matrix with ones on the k-th diagonal after validating
+// its creation options and output shape.
+pub fn eye_on[T](m int, n int, k int, options CreationOptions) !&Tensor[T] {
+	validate_creation_options[T](options, [m, n])!
+	return eye[T](m, n, k, TensorData{ memory: options.memory })
+}
+
+// identity_on creates a square identity matrix after validating its creation
+// options and output shape.
+pub fn identity_on[T](n int, options CreationOptions) !&Tensor[T] {
+	return eye_on[T](n, n, 0, options)
+}
+
+// arange_on creates evenly spaced values in the half-open interval [start, stop)
+// after validating its creation options. Bounds, step, and result-size errors
+// match arange.
+pub fn arange_on[T](start f64, stop f64, step f64, options CreationOptions) !&Tensor[T] {
+	validate_creation_device(options.device)!
+	return arange[T](start, stop, step, TensorData{ memory: options.memory })
+}
+
+// LinspaceOptions configures linspace_on. `endpoint` includes stop in the
+// samples, `device` and `memory` match CreationOptions, and dtype is the
+// generic type argument T.
+@[params]
+pub struct LinspaceOptions {
+pub:
+	endpoint bool         = true
+	device   string       = 'cpu'
+	memory   MemoryFormat = .row_major
+}
+
+// linspace_on creates `num` evenly spaced values between start and stop after
+// validating its creation options. It matches linspace for endpoint, empty, and
+// single-sample behavior.
+pub fn linspace_on[T](start f64, stop f64, num int, options LinspaceOptions) !&Tensor[T] {
+	validate_creation_device(options.device)!
+	return linspace[T](start, stop, num, endpoint: options.endpoint, memory: options.memory)
+}
+
+// LogspaceOptions configures logspace_on. `endpoint` includes stop, `base` is
+// the logarithmic base, and `device`/`memory` match CreationOptions. Dtype is
+// the generic type argument T.
+@[params]
+pub struct LogspaceOptions {
+pub:
+	endpoint bool         = true
+	base     f64          = 10.0
+	device   string       = 'cpu'
+	memory   MemoryFormat = .row_major
+}
+
+// logspace_on creates `num` values spaced evenly on a logarithmic scale after
+// validating its creation options. It matches logspace for endpoint, base,
+// empty, and single-sample behavior.
+pub fn logspace_on[T](start f64, stop f64, num int, options LogspaceOptions) !&Tensor[T] {
+	validate_creation_device(options.device)!
+	return logspace[T](start, stop, num,
+		endpoint: options.endpoint
+		base:     options.base
+		memory:   options.memory
+	)
+}
+
+// meshgrid_on builds dense XY coordinate grids after validating its creation
+// options. Shapes and values match meshgrid.
+pub fn meshgrid_on[T](x &Tensor[T], y &Tensor[T], options CreationOptions) !(&Tensor[T], &Tensor[T]) {
+	validate_creation_device(options.device)!
+	return meshgrid[T](x, y, TensorData{ memory: options.memory })
+}
+
+// meshgrid_n_on builds one dense coordinate tensor per input after validating
+// its creation options. Shapes, indexing, and overflow errors match meshgrid_n.
+pub fn meshgrid_n_on[T](vectors []&Tensor[T], indexing MeshgridIndexing, options CreationOptions) ![]&Tensor[T] {
+	validate_creation_device(options.device)!
+	return meshgrid_n[T](vectors, indexing, TensorData{ memory: options.memory })
+}
+
+// indices_on returns a dense coordinate tensor after validating its creation
+// options. Shape and overflow errors match indices.
+pub fn indices_on(dimensions []int, options CreationOptions) !&Tensor[int] {
+	validate_creation_device(options.device)!
+	return indices(dimensions, TensorData{ memory: options.memory })
+}
+
+// indices_sparse_on returns one broadcastable coordinate tensor per dimension
+// after validating its creation options. Shapes match indices_sparse.
+pub fn indices_sparse_on(dimensions []int, options CreationOptions) ![]&Tensor[int] {
+	validate_creation_device(options.device)!
+	return indices_sparse(dimensions, TensorData{ memory: options.memory })
 }
 
 // meshgrid builds dense two-dimensional XY coordinate grids from two vectors.

@@ -137,19 +137,28 @@ label, and Vandermonde constructors.
 Creation options live in root `vtl`: `CreationOptions` carries the device and
 memory layout, dtype is chosen by the generic type argument (no runtime dtype
 option), and backend tensors must use backend-specific APIs rather than a silent
-fallback. The validated `zeros_on`/`ones_on`/`full_on` helpers reject invalid
-devices, negative dimensions, and shapes whose element count or byte size would
-overflow; they preserve the requested memory format. See
+fallback. Every creation routine listed above has a validated `_on` variant:
+`zeros_on`, `ones_on`, `full_on`, `eye_on`, `identity_on`, `arange_on`,
+`linspace_on`, `logspace_on`, `meshgrid_on`, `meshgrid_n_on`, `indices_on`, and
+`indices_sparse_on`. `linspace_on` and `logspace_on` extend the shared options
+with `endpoint` (and `base` for logspace). The helpers reject invalid devices,
+negative dimensions, and shapes whose element count or byte size would overflow,
+and preserve the requested memory format. Plain constructors remain CPU-only and
+keep their memory-format options. See
 [#718](https://github.com/vlang-science/vtl/issues/718).
 Flat `from_array` values follow the requested physical memory order; nested
 `from_2d` rows remain logical row-major values and are rearranged for
 column-major storage.
 
-**Remaining:** plain constructors do not take a device option. The validated
-`*_on` helpers from [#928](https://github.com/vlang-science/vtl/pull/928) are the
-device-aware entry points; other creation allocates CPU tensors, with explicit
-transfers or backend-specific APIs used for supported accelerators. Document and
-validate device support as the storage/device model evolves.
+**Unsupported combinations:** runtime dtype selection (dtype is always the
+generic type argument `T`), and any non-`cpu` creation device, including `cuda`,
+`vulkan`, and `opencl` with or without an ordinal; those requests return an error
+instead of falling back to CPU. `memory` supports `row_major` (default) and
+`col_major` wherever a constructor exposes it.
+
+**Remaining:** device-aware creation still covers only CPU storage. Accelerator
+tensors require explicit transfers or backend-specific APIs; extend the contract
+when the storage/device model gains creation on other backends.
 
 ### Shape and manipulation
 
