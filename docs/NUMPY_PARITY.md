@@ -860,7 +860,14 @@ ranges as owned tensors without decoding the full payload at open.
 mutability, copy fallback, and a guarded zero-copy tensor wrap; `vtl.from_borrowed`
 is the root-level tensor-creation entry point, and
 `Tensor.buffer_metadata`/`vtl.from_buffer_metadata` round-trip the ABI metadata
-record. See
+record. The explicit array layer separates ownership from aliasing:
+`vtl.from_array_copy` and `Tensor.to_array_copy` always return independent
+buffers, while `vtl.from_array_view` and `Tensor.to_array_view` share one
+row-major contiguous CPU buffer and reject strided or column-major layouts with
+an error. A view is writable through both aliases and requires its source
+buffer to outlive it; it must not be resized or appended to while the other
+alias is in use. Callers that need an independent result use the copy
+functions. See
 [#748](https://github.com/vlang-science/vtl/issues/748). This is distinct from file and
 model interchange.
 

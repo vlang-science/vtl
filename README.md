@@ -78,7 +78,7 @@ t.get([1, 1])
   Adam, AdamW, NAdam, RAdam, SGD, …
 - **Linear algebra** — VSL-backed real matmul and general eigensolvers,
   pure-V complex128 matmul, solve, QR, LU, Cholesky, SVD, pinv
-- **Hardware** — zero-copy `Tensor.data` for C libs; optional CUDA and Vulkan training paths
+- **Hardware** — zero-copy `Tensor.data` for C libs, explicit `to_array_view`/`from_array_view` CPU array interop with copying fallbacks; optional CUDA and Vulkan training paths
 
 ## ML Release Highlights
 

@@ -141,18 +141,10 @@ pub fn (t &Tensor[T]) is_contiguous() bool {
 }
 
 // to_array returns the flatten representation of a tensor in a v array storing
-// elements of type T
+// elements of type T. It always copies; see to_array_view for a zero-copy view
+// and to_array_copy for the explicit copying form.
 pub fn (t &Tensor[T]) to_array() []T {
-	if t.is_row_major_contiguous() {
-		return t.data.data[..t.size].clone()
-	}
-	mut arr := []T{cap: t.size}
-	mut iter := t.iterator()
-	for {
-		val, _ := iter.next() or { break }
-		arr << val
-	}
-	return arr
+	return t.to_array_copy()
 }
 
 // copy returns a copy of a Tensor with a particular memory
