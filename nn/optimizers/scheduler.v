@@ -678,3 +678,133 @@ pub fn (mut s ReduceLROnPlateau[T]) next_lr(current_lr f64, _ int, metric_delta 
 	s.cooldown_remaining = s.cooldown
 	return new_lr
 }
+
+// LinearWarmupLRConfig defines a linear warmup from a fraction of the base
+// rate to the full base rate.
+@[params]
+pub struct LinearWarmupLRConfig {
+pub:
+	warmup_steps int
+	start_factor f64
+}
+
+// LinearWarmupLR raises the learning rate linearly from `start_factor` times
+// the base rate to the base rate over `warmup_steps`, then holds it constant.
+// It is the warmup stage of a schedule; compose it with a decay scheduler
+// through `SequentialLR` when a decay should follow.
+pub struct LinearWarmupLR[T] {
+	warmup_steps int
+	start_factor f64
+}
+
+// linear_warmup_lr creates a linear warmup scheduler. `warmup_steps` must be
+// positive and `start_factor` must lie in [0, 1].
+pub fn linear_warmup_lr[T](config LinearWarmupLRConfig) !&LinearWarmupLR[T] {
+	if config.warmup_steps <= 0 {
+		return error('warmup_steps must be positive')
+	}
+	if config.start_factor < 0.0 || config.start_factor > 1.0 {
+		return error('start_factor must be between 0 and 1')
+	}
+	return &LinearWarmupLR[T]{
+		warmup_steps: config.warmup_steps
+		start_factor: config.start_factor
+	}
+}
+
+// next_lr returns the warmed-up rate for a zero-based step. Steps at or past
+// `warmup_steps` return the base rate unchanged; negative steps use step 0.
+pub fn (s &LinearWarmupLR[T]) next_lr(base_lr f64, step int) f64 {
+	clamped_step := math.min(math.max(step, 0), s.warmup_steps)
+	factor := s.start_factor + (1.0 - s.start_factor) * f64(clamped_step) / f64(s.warmup_steps)
+	return base_lr * factor
+}
+
+// LambdaLR multiplies the base learning rate by a user-supplied factor.
+pub struct LambdaLR[T] {
+	lr_lambda fn (int) f64
+}
+
+// lambda_lr creates a LambdaLR scheduler. The callback receives the zero-based
+// step. It should return a non-negative, finite factor: the scheduler does not
+// clamp the result, so an invalid factor is rejected by
+// `step_group_learning_rates` before any optimizer group is updated.
+pub fn lambda_lr[T](lr_lambda fn (int) f64) &LambdaLR[T] {
+	return &LambdaLR[T]{
+		lr_lambda: lr_lambda
+	}
+}
+
+// next_lr returns `base_lr` times the callback factor for a zero-based step.
+pub fn (s &LambdaLR[T]) next_lr(base_lr f64, step int) f64 {
+	return base_lr * s.lr_lambda(if step < 0 { 0 } else { step })
+}
+
+// MultiplicativeLR multiplies the base rate by the cumulative product of
+// per-step factors.
+pub struct MultiplicativeLR[T] {
+	lr_lambda fn (int) f64
+}
+
+// multiplicative_lr creates a MultiplicativeLR scheduler. The callback returns
+// the factor applied at one step, so the rate at step n is `base_lr` times the
+// product of factors 0 through n.
+pub fn multiplicative_lr[T](lr_lambda fn (int) f64) &MultiplicativeLR[T] {
+	return &MultiplicativeLR[T]{
+		lr_lambda: lr_lambda
+	}
+}
+
+// next_lr returns the cumulative product of factors up to a zero-based step.
+// The product is recomputed on every call, so its cost grows with the step.
+pub fn (s &MultiplicativeLR[T]) next_lr(base_lr f64, step int) f64 {
+	clamped_step := if step < 0 { 0 } else { step }
+	mut factor := 1.0
+	for i in 0 .. (clamped_step + 1) {
+		factor *= s.lr_lambda(i)
+	}
+	return base_lr * factor
+}
+
+// SequentialLR composes schedulers into phases separated by milestones.
+// Each phase receives the base rate and its own local step count.
+pub struct SequentialLR[T] {
+	schedulers []Scheduler[T]
+	milestones []int
+}
+
+// sequential_lr creates a phase scheduler. `milestones` holds the first
+// absolute step of each phase after the first, so it must have exactly one
+// fewer entry than `schedulers`, and its entries must be non-negative and
+// strictly increasing. The first phase starts at step 0.
+pub fn sequential_lr[T](schedulers []Scheduler[T], milestones []int) !&SequentialLR[T] {
+	if schedulers.len == 0 {
+		return error('sequential scheduler requires at least one phase')
+	}
+	if milestones.len != schedulers.len - 1 {
+		return error('sequential scheduler requires one milestone per phase after the first')
+	}
+	for i, milestone in milestones {
+		if milestone < 0 || (i > 0 && milestone <= milestones[i - 1]) {
+			return error('sequential milestones must be non-negative and strictly increasing')
+		}
+	}
+	return &SequentialLR[T]{
+		schedulers: schedulers.clone()
+		milestones: milestones.clone()
+	}
+}
+
+// next_lr returns the active phase's rate for a zero-based absolute step. A
+// step exactly at a milestone starts the next phase at local step 0.
+pub fn (s &SequentialLR[T]) next_lr(base_lr f64, step int) f64 {
+	clamped_step := if step < 0 { 0 } else { step }
+	mut phase := 0
+	for i, milestone in s.milestones {
+		if clamped_step >= milestone {
+			phase = i + 1
+		}
+	}
+	local_step := if phase == 0 { clamped_step } else { clamped_step - s.milestones[phase - 1] }
+	return s.schedulers[phase].next_lr(base_lr, local_step)
+}

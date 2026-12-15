@@ -38,3 +38,49 @@ pub fn step_group_learning_rates(base_lrs []f64, step int, next_lr fn (f64, int)
 	}
 	return updated
 }
+
+// SchedulerRunner tracks the absolute step for a set of parameter-group base
+// rates, so each scheduled rate is applied exactly once per optimizer update.
+pub struct SchedulerRunner {
+	base_lrs []f64
+mut:
+	last_step int
+}
+
+// new_scheduler_runner creates a runner from each group's fixed base rate.
+// Base rates must be finite and non-negative.
+pub fn new_scheduler_runner(base_lrs []f64) !&SchedulerRunner {
+	if base_lrs.len == 0 {
+		return error('scheduler runner requires at least one parameter group')
+	}
+	for i, base in base_lrs {
+		if !math.is_finite(base) || base < 0.0 {
+			return error('invalid base learning rate ${base} for group ${i}')
+		}
+	}
+	return &SchedulerRunner{
+		base_lrs: base_lrs.clone()
+	}
+}
+
+// current_step returns the absolute step the next `advance` call will use.
+pub fn (r &SchedulerRunner) current_step() int {
+	return r.last_step
+}
+
+// base_learning_rates returns a copy of the retained group base rates.
+pub fn (r &SchedulerRunner) base_learning_rates() []f64 {
+	return r.base_lrs.clone()
+}
+
+// advance applies the scheduler at `current_step()` to every group and then
+// increments the step. All rates are computed and validated before any group
+// is updated. If an apply callback fails, the step is not incremented, so the
+// same step can be retried; scheduled rates are absolute functions of the base
+// rate, making a retry idempotent for the groups that were already updated.
+// Call once per optimizer update.
+pub fn (mut r SchedulerRunner) advance(next_lr fn (f64, int) f64, apply fn (int, f64) !) ![]f64 {
+	updated := step_group_learning_rates(r.base_lrs, r.last_step, next_lr, apply)!
+	r.last_step++
+	return updated
+}
