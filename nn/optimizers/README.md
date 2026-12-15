@@ -19,6 +19,14 @@ step: schedulers such as `StepLR.next_lr` include the cumulative decay exponent,
 so feeding them a decayed rate would compound the decay on consecutive steps.
 Retain the base rates across calls, as PyTorch does.
 
+`SchedulerRunner` owns those base rates and the absolute step. Construct it
+with `new_scheduler_runner(base_lrs)`, then call `advance(next_lr, apply)` once
+per optimizer update. It applies the rate for `current_step()` and increments
+the step only after every group was updated, so a failed apply leaves the step
+unchanged and can be retried. Every optimizer exposes `get_learning_rate` and
+`set_learning_rate` for its flat parameter list, while
+`group_learning_rate`/`set_group_learning_rate` handle parameter groups.
+
 See the [optimizer tutorial](../../docs/TUTORIAL_OPTIMIZERS.md) for end-to-end
 training examples and [neural network tutorial](../../docs/TUTORIAL_NEURAL_NETWORKS.md)
 for `Sequential` models.
@@ -54,8 +62,14 @@ pins this behavior for SGD, Adam, AdamW, and RMSProp.
 
 `StepLR`, `MultiStepLR`, `ExponentialLR`, `CosineAnnealingLR`,
 `CosineAnnealingWarmRestarts`, `LinearLR`, `PolynomialLR`, `ConstantLR`,
-`CyclicLR`, `OneCycleLR`, and
-`ReduceLROnPlateau` update learning rates by epoch or minibatch step.
+`LinearWarmupLR`, `LambdaLR`, `MultiplicativeLR`, `SequentialLR`, `CyclicLR`,
+`OneCycleLR`, and `ReduceLROnPlateau` update learning rates by epoch or
+minibatch step. `LinearWarmupLR` ramps linearly from `start_factor` times the
+base rate to the base rate over `warmup_steps` and then holds it, while
+`LambdaLR` applies an arbitrary per-step factor and `MultiplicativeLR`
+accumulates those factors. `SequentialLR` composes phases at absolute
+milestones, so a warmup can hand off to a decay schedule; cast each phase to
+`Scheduler[f64]` when building the list.
 `MultiStepLR` applies one decay for each milestone, including duplicate
 milestones. `LinearLR` interpolates between two factors, while `PolynomialLR`
 decays to zero over a fixed number of steps. `ConstantLR` scales the base rate

@@ -205,6 +205,22 @@ pub fn (mut o NAdamOptimizer[T]) set_group_learning_rate(group_index int, learni
 	o.groups[group_index].learning_rate = learning_rate
 }
 
+// get_learning_rate returns the optimizer-wide learning rate used by the flat
+// parameter list. Parameter groups keep their own rates.
+pub fn (o &NAdamOptimizer[T]) get_learning_rate() f64 {
+	return o.learning_rate
+}
+
+// set_learning_rate updates the optimizer-wide learning rate used by the flat
+// parameter list. Parameter groups keep their own rates; schedule those with
+// set_group_learning_rate.
+pub fn (mut o NAdamOptimizer[T]) set_learning_rate(learning_rate f64) ! {
+	if !math.is_finite(learning_rate) || learning_rate < 0.0 {
+		return error('NAdam learning rate must be finite and non-negative')
+	}
+	o.learning_rate = learning_rate
+}
+
 fn (mut g NAdamParamGroup[T]) update_group() ! {
 	g.step++
 	mu_t := g.beta1 * (1.0 - 0.5 * math.pow(0.96, f64(g.step) * g.momentum_decay))

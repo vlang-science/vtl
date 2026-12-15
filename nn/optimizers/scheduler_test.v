@@ -497,3 +497,105 @@ fn cyclic_lr_error_for_invalid_momentum_bounds() bool {
 	}
 	return false
 }
+
+fn test_linear_warmup_lr_ramps_then_holds() {
+	scheduler := linear_warmup_lr[f64](LinearWarmupLRConfig{
+		warmup_steps: 4
+		start_factor: 0.25
+	}) or { panic(err) }
+	assert scheduler.next_lr(1.0, -1) == 0.25
+	assert scheduler.next_lr(1.0, 0) == 0.25
+	assert scheduler.next_lr(1.0, 1) == 0.4375
+	assert scheduler.next_lr(1.0, 2) == 0.625
+	assert scheduler.next_lr(1.0, 3) == 0.8125
+	assert scheduler.next_lr(1.0, 4) == 1.0
+	assert scheduler.next_lr(1.0, 5) == 1.0
+	assert math.abs(scheduler.next_lr(0.8, 2) - 0.5) < 1e-12
+}
+
+fn test_linear_warmup_lr_rejects_invalid_config() {
+	for config in [
+		LinearWarmupLRConfig{
+			warmup_steps: 0
+			start_factor: 0.0
+		},
+		LinearWarmupLRConfig{
+			warmup_steps: 2
+			start_factor: -0.1
+		},
+		LinearWarmupLRConfig{
+			warmup_steps: 2
+			start_factor: 1.1
+		},
+	] {
+		if _ := linear_warmup_lr[f64](config) {
+			assert false, 'invalid warmup config should be rejected'
+		}
+	}
+}
+
+fn test_lambda_lr_multiplies_base_by_callback() {
+	scheduler := lambda_lr[f64](fn (step int) f64 {
+		return 1.0 / f64(step + 1)
+	})
+	assert scheduler.next_lr(0.6, 0) == 0.6
+	assert math.abs(scheduler.next_lr(0.6, 2) - 0.2) < 1e-12
+	assert scheduler.next_lr(0.6, -3) == 0.6
+}
+
+fn test_multiplicative_lr_accumulates_factors() {
+	scheduler := multiplicative_lr[f64](fn (step int) f64 {
+		return if step == 0 { 1.0 } else { 0.5 }
+	})
+	assert scheduler.next_lr(2.0, 0) == 2.0
+	assert scheduler.next_lr(2.0, 1) == 1.0
+	assert scheduler.next_lr(2.0, 3) == 0.25
+	assert scheduler.next_lr(2.0, -1) == 2.0
+}
+
+fn test_sequential_lr_switches_phases_at_milestones() {
+	warmup := Scheduler[f64](linear_warmup_lr[f64](LinearWarmupLRConfig{
+		warmup_steps: 2
+		start_factor: 0.0
+	}) or { panic(err) })
+	decay := Scheduler[f64](step_lr[f64](2, 0.5))
+	scheduler := sequential_lr[f64]([warmup, decay], [2]) or { panic(err) }
+	// Warmup: step 0 -> 0.0, step 1 -> 0.5.
+	assert scheduler.next_lr(1.0, 0) == 0.0
+	assert scheduler.next_lr(1.0, 1) == 0.5
+	// Decay restarts at local step 0: 1.0, 1.0, 0.5, 0.5, 0.25.
+	assert scheduler.next_lr(1.0, 2) == 1.0
+	assert scheduler.next_lr(1.0, 3) == 1.0
+	assert scheduler.next_lr(1.0, 4) == 0.5
+	assert scheduler.next_lr(1.0, 5) == 0.5
+	assert scheduler.next_lr(1.0, 6) == 0.25
+	assert scheduler.next_lr(1.0, -1) == scheduler.next_lr(1.0, 0)
+}
+
+fn test_sequential_lr_single_phase_delegates() {
+	scheduler := sequential_lr[f64]([Scheduler[f64](step_lr[f64](2, 0.5))], []) or {
+		panic(err)
+	}
+	assert scheduler.next_lr(1.0, 0) == 1.0
+	assert scheduler.next_lr(1.0, 2) == 0.5
+	assert scheduler.next_lr(1.0, 4) == 0.25
+}
+
+fn test_sequential_lr_rejects_invalid_phases() {
+	step := Scheduler[f64](step_lr[f64](2, 0.5))
+	if _ := sequential_lr[f64]([]Scheduler[f64]{}, []) {
+		assert false, 'an empty phase list should be rejected'
+	}
+	if _ := sequential_lr[f64]([step], [1]) {
+		assert false, 'milestones must match the number of phases'
+	}
+	if _ := sequential_lr[f64]([step, step], [2, 1]) {
+		assert false, 'milestones must be increasing'
+	}
+	if _ := sequential_lr[f64]([step, step], [1, 1]) {
+		assert false, 'duplicate milestones should be rejected'
+	}
+	if _ := sequential_lr[f64]([step, step], [-1]) {
+		assert false, 'negative milestones should be rejected'
+	}
+}

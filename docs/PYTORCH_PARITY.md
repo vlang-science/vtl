@@ -208,10 +208,13 @@ API or CUDA backward.
 CPU training and experimental GPU paths. Learning-rate schedulers include
 `StepLR`, `MultiStepLR`, `ExponentialLR`, `CosineAnnealingLR`,
 `CosineAnnealingWarmRestarts`, `LinearLR`, `PolynomialLR`, `ConstantLR`,
-`CyclicLR`, `OneCycleLR`, and
-`ReduceLROnPlateau`. `OneCycleLR` implements the learning-rate curve (cosine or
-linear, two or three phases) and inverse momentum cycling with configurable
-bounds. `CyclicLR` includes
+`LinearWarmupLR`, `LambdaLR`, `MultiplicativeLR`, `SequentialLR`, `CyclicLR`,
+`OneCycleLR`, and
+`ReduceLROnPlateau`. `LinearWarmupLR` ramps from a fraction of the base rate to
+the base rate and holds it; `SequentialLR` composes phases at absolute
+milestones so warmup can hand off to a decay schedule. `OneCycleLR` implements
+the learning-rate curve (cosine or linear, two or three phases) and inverse
+momentum cycling with configurable bounds. `CyclicLR` includes
 the triangular, triangular2, and exp_range policies and computes the inverse
 momentum curve with configurable bounds. Unlike PyTorch, VTL returns that
 momentum value for the caller to apply; it does not mutate optimizer state.
@@ -242,12 +245,17 @@ All seven optimizers (`SgdOptimizer`, `AdamOptimizer`, `AdamWOptimizer`,
 `RAdamOptimizer`) now support PyTorch-style parameter groups through
 `add_param_group`, each with its own learning rate and optimizer-specific
 settings and independent state buffers (including per-group step counters
-and NAdam momentum products); `set_group_learning_rate` is the scheduler
-integration point. `step_group_learning_rates(base_lrs, step, next_lr, apply)`
-advances a scheduler across groups from each group's retained base rate and an
-absolute training step, validating every computed rate before any group is
-updated. Absolute-step callbacks such as `StepLR.next_lr` carry their cumulative
-decay exponent, so a decayed current rate must not be passed back in; doing so
+and NAdam momentum products). Each optimizer exposes `get_learning_rate` and
+`set_learning_rate` for its flat parameter list, plus
+`group_learning_rate`/`set_group_learning_rate` for parameter groups.
+`step_group_learning_rates(base_lrs, step, next_lr, apply)` advances a
+scheduler across groups from each group's retained base rate and an absolute
+training step, validating every computed rate before any group is updated.
+`SchedulerRunner` owns those base rates and the step counter:
+`advance(next_lr, apply)` applies the rate for the current step and increments
+only after every group succeeds, so a failed apply is retried at the same step.
+Absolute-step callbacks such as `StepLR.next_lr` carry their cumulative decay
+exponent, so a decayed current rate must not be passed back in; doing so
 compounds the decay between milestones.
 
 `nll_loss` supports weighted class-index and one-hot/soft targets, mean and sum
@@ -270,9 +278,13 @@ of non-ignored target weights; soft-target means divide by the number of samples
 propagate gradients.
 
 **Next:** Audit formulas, defaults, reduction modes, sparse gradients, and
-numerical behavior against `torch.nn` and `torch.optim`. Parameter groups are
-implemented for all current optimizers. Scheduler integration and remaining
-backend differences are tracked in [#736](https://github.com/vlang-science/vtl/issues/736).
+numerical behavior against `torch.nn` and `torch.optim`. Parameter groups and
+scheduler-to-optimizer integration are implemented for all current optimizers.
+PyTorch's `foreach`, fused, and device-resident scheduler/optimizer variants
+are unsupported: optimizers update CPU tensors with the existing opt-in
+CUDA/Vulkan hooks, and schedulers return rates for the caller to apply.
+Remaining backend differences are tracked in
+[#736](https://github.com/vlang-science/vtl/issues/736).
 
 ### Data pipeline
 

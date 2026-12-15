@@ -137,6 +137,22 @@ pub fn (mut o AdaGradOptimizer[T]) set_group_learning_rate(group_index int, lear
 	o.groups[group_index].learning_rate = learning_rate
 }
 
+// get_learning_rate returns the optimizer-wide learning rate used by the flat
+// parameter list. Parameter groups keep their own rates.
+pub fn (o &AdaGradOptimizer[T]) get_learning_rate() f64 {
+	return o.learning_rate
+}
+
+// set_learning_rate updates the optimizer-wide learning rate used by the flat
+// parameter list. Parameter groups keep their own rates; schedule those with
+// set_group_learning_rate.
+pub fn (mut o AdaGradOptimizer[T]) set_learning_rate(learning_rate f64) ! {
+	if !math.is_finite(learning_rate) || learning_rate < 0.0 {
+		return error('AdaGrad learning rate must be finite and non-negative')
+	}
+	o.learning_rate = learning_rate
+}
+
 fn (mut g AdaGradParamGroup[T]) update_group() ! {
 	for i, mut v in g.params {
 		if v.requires_grad {
