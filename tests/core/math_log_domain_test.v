@@ -29,6 +29,16 @@ fn test_logaddexp_is_stable_broadcasting_and_ieee_aware() ! {
 	assert result.get([3, 1]) == 1.0
 }
 
+fn test_logaddexp2_preserves_small_terms_in_either_order() ! {
+	zero := vtl.from_array([0.0], [1])!
+	tail := vtl.from_array([-60.0], [1])!
+	// The sum rounds to 1 in f64, but its logarithm is representable.
+	expected := 1.2513384780527022e-18
+	for result in [vtl.logaddexp2(zero, tail)!, vtl.logaddexp2(tail, zero)!] {
+		assert math.abs(result.get_nth(0) / expected - 1.0) < 1e-14
+	}
+}
+
 fn test_logaddexp2_and_f32_dtype() ! {
 	a := vtl.from_1d[f32]([0.0, 1000.0, f32(math.inf(1))])!
 	b := vtl.from_1d[f32]([0.0, 1.0, f32(math.inf(1))])!
