@@ -21,7 +21,7 @@ neural-network, linear-algebra wrapper, quantization, sparse, and dataset librar
   `quantization/`, `sparse/`, `datasets/`, `storage/`, `npy/`/`npz/`/`csv/`, `array_api/`, and
   `profiler/`.
 - **Lockstep Releases:** `vtl` and `vsl` publish paired `v<version>` tags
-  (`docs/PAIRED_RELEASES.md`). `tools/check_paired_release.py` enforces exact equality across
+  (`docs/PAIRED_RELEASES.md`). `tools/check_paired_release.vsh` enforces exact equality across
   the VTL tag, `vtl/v.mod` version, `vtl/v.mod` `vsl@v<version>` dependency, and `vsl/v.mod`
   version.
 - **API Stability Tiers:** See [`docs/ML_BETA_API_REVIEW.md`](docs/ML_BETA_API_REVIEW.md) for
@@ -52,7 +52,7 @@ neural-network, linear-algebra wrapper, quantization, sparse, and dataset librar
 | `datasets/`, `npy/`, `npz/`, `csv/` | MNIST, CIFAR-10, IMDB, `DataLoader`, NumPy array/archive I/O, CSV I/O | `npy`/`npz` enforce numeric dtypes |
 | `storage/` | `CpuStorage[T]` and conditional CUDA/Vulkan/VCL backing storage | Low-level storage abstractions |
 | `array_api/`, `profiler/` | Explicit Python Array API subset; opt-in CPU timing and memory profiler | Discoverable opt-in APIs |
-| `tests/`, `benchmarks/`, `tools/`, `bin/` | Core/subsystem tests, `vs_numpy` benchmarks, `audit_public_docs.py`, `check_paired_release.py`, `bin/test` | Scoped test runner prevents OOM |
+| `tests/`, `benchmarks/`, `tools/`, `bin/` | Core/subsystem tests, `vs_numpy` benchmarks, `audit_public_docs.vsh`, `check_paired_release.vsh`, `bin/test` | Scoped test runner prevents OOM |
 
 ### Root `vtl` Source Organization
 - **Core struct & layouts:** `a_tensor.v` (`Tensor[T]`, `MemoryFormat`), `creation.v`,
@@ -189,8 +189,8 @@ systemd-run --user --scope --quiet --working-directory=/home/ulisesjcf/.vmodules
 
 # 3. Public docs, paired-release, Danger unit tests, formatting & Markdown checks
 cd /home/ulisesjcf/.vmodules/vtl
-python3 tools/audit_public_docs.py --summary   # MUST print missing_public_docs=0
-python3 tools/test_check_paired_release.py
+v run tools/audit_public_docs.vsh --summary   # MUST print missing_public_docs=0
+v test tools/paired_release
 node --check dangerfile.js .github/danger/danger-core.mjs .github/danger/dangerfile.test.mjs
 node --test .github/danger/dangerfile.test.mjs
 systemd-run --user --scope --quiet --working-directory=/home/ulisesjcf/.vmodules \
@@ -214,9 +214,8 @@ have an immediate `//` doc comment (skipping `@[...]` attributes).
 
 **Benchmarks:** Never measure `v run`. Compile separately with `-prod -no-prod-options -cflags
 -O3 -cflags -fno-lto` (plus `-cflags "-march=native"` for local CPU runs), run the binary
-separately, pin `OPENBLAS_NUM_THREADS=1` / `VJOBS=1`, and verify Python helpers via:
-`PYTHONPATH=/home/ulisesjcf/.vmodules/vtl/benchmarks/vs_numpy python3 -m unittest discover -s
-benchmarks/vs_numpy -p 'test_*.py'`.
+separately, pin `OPENBLAS_NUM_THREADS=1` / `VJOBS=1`, and verify benchmark helpers via:
+`v test benchmarks/vs_numpy/matrixlib`.
 CI enforces a 3× CPU matmul slowdown budget vs NumPy in
 `.github/workflows/benchmark-pr-comment.yml`.
 
@@ -241,11 +240,11 @@ CI enforces a 3× CPU matmul slowdown budget vs NumPy in
 
 | Workflow | Trigger | What It Enforces |
 |---|---|---|
-| `.github/workflows/ci.yml` | PR / `main` / schedule | `shellcheck`, `test_check_paired_release.py`, `audit_public_docs.py --summary`, `v fmt -verify vtl`, Linux/macOS/Windows scoped `bin/test`, OpenCL & Vulkan smokes |
-| `.github/workflows/docs-check.yml` | PR / `main` (always-run `Docs Check`) | `v check-md -hide-warnings` on changed Markdown + `audit_public_docs.py --summary` |
+| `.github/workflows/ci.yml` | PR / `main` / schedule | `shellcheck`, `tools/paired_release`, `audit_public_docs.vsh --summary`, `v fmt -verify vtl`, Linux/macOS/Windows scoped `bin/test`, OpenCL & Vulkan smokes |
+| `.github/workflows/docs-check.yml` | PR / `main` (always-run `Docs Check`) | `v check-md -hide-warnings` on changed Markdown + `audit_public_docs.vsh --summary` |
 | `.github/workflows/danger.yml` | `pull_request_target` (fork-safe) | Requires linked GitHub issue (`fail`), warns on new top-level dirs/submodules, short body, oversized diff, missing `*_test.v` |
 | `.github/workflows/benchmark-pr-comment.yml` | PR touching kernels/benchmarks | `-prod` benchmarks vs NumPy + 3× CPU matmul slowdown budget |
-| `.github/workflows/paired-release.yml` | Version tags `v*` / dispatch | `check_paired_release.py` lockstep check against exact `vlang-science/vsl` tag |
+| `.github/workflows/paired-release.yml` | Version tags `v*` / dispatch | `check_paired_release.vsh` lockstep check against exact `vlang-science/vsl` tag |
 
 > **Sync note:** If a PR explicitly approves and adds a new top-level directory, update
 > `AGENTS.md`, `docs/ARCHITECTURE.md`, and `knownTopLevelDirs` in

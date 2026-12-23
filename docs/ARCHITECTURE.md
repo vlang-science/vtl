@@ -34,7 +34,7 @@ Source diagram: [`assets/vtl-architecture.svg`](assets/vtl-architecture.svg).
 - `vtl/v.mod` pins `dependencies: ['vsl@v<version>']` to match `vtl`'s own release version
   (`0.2.0-beta.3` on `main`).
 - [`PAIRED_RELEASES.md`](PAIRED_RELEASES.md) and
-  [`../tools/check_paired_release.py`](../tools/check_paired_release.py) enforce exact parity
+  [`../tools/check_paired_release.vsh`](../tools/check_paired_release.vsh) enforce exact parity
   across the VTL release tag, `vtl/v.mod`, the `vsl@v<version>` dependency, and `vsl/v.mod`.
 - **Stability Contract:** [`ML_BETA_API_REVIEW.md`](ML_BETA_API_REVIEW.md) partitions the
   repository into three tiers:
@@ -196,7 +196,7 @@ package separately—and runs heavy packages (`autograd_tests`, `autograd_tests/
 
 ### 6.2 Public Docs & Test Reliability Gates
 - **Public Documentation Zero Debt:**
-  [`../tools/audit_public_docs.py`](../tools/audit_public_docs.py) verifies that every `pub
+  [`../tools/audit_public_docs.vsh`](../tools/audit_public_docs.vsh) verifies that every `pub
   fn|struct|interface|enum|type|const` (outside examples, benchmarks, tests, SPIR-V blobs, and C
   bindings) has an immediate `//` doc comment (`missing_public_docs=0`, enforced in CI).
 - **Independent Error Tests:** Never chain multiple `or { return }` assertions in a single `fn

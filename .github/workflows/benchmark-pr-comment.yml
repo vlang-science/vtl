@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - 'benchmarks/**/*.v'
+      - 'benchmarks/**/*.vsh'
       - 'benchmarks/**/*.py'
       - '*.v'
       - 'nn/**/*.v'
@@ -63,7 +64,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Test benchmark report helpers
-        run: python3 -m unittest discover -s vtl/benchmarks/vs_numpy -p 'test_*.py'
+        run: v test vtl/benchmarks/vs_numpy/matrixlib
 
       - name: Install module
         run: |
@@ -123,10 +124,10 @@ jobs:
           } 2>&1 | tee "$report_file"
 
       - name: Add matmul ratios and machine-readable results
-        run: python3 vtl/benchmarks/vs_numpy/check_matmul_perf.py --annotate --json-out vs_numpy_pr.json vs_numpy_pr.md
+        run: v run vtl/benchmarks/vs_numpy/check_matmul_perf.vsh --annotate --json-out vs_numpy_pr.json vs_numpy_pr.md
 
       - name: Prepare bounded benchmark comment
-        run: python3 vtl/benchmarks/vs_numpy/prepare_pr_comment.py vs_numpy_pr.md vs_numpy_pr_comment.md
+        run: v run vtl/benchmarks/vs_numpy/prepare_pr_comment.vsh vs_numpy_pr.md vs_numpy_pr_comment.md
 
       - name: Upload benchmark report artifact
         if: always()
@@ -148,7 +149,7 @@ jobs:
 
       - name: Enforce 3x CPU matmul slowdown budget
         if: ${{ !contains(github.event.pull_request.labels.*.name, 'performance-exempt') }}
-        run: python3 vtl/benchmarks/vs_numpy/check_matmul_perf.py vs_numpy_pr.md
+        run: v run vtl/benchmarks/vs_numpy/check_matmul_perf.vsh vs_numpy_pr.md
 
       - name: Record performance exception
         if: ${{ contains(github.event.pull_request.labels.*.name, 'performance-exempt') }}

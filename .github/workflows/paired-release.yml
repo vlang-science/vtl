@@ -42,13 +42,18 @@ jobs:
           ref: refs/tags/${{ github.event_name == 'workflow_dispatch' && inputs.vtl_tag || github.ref_name }}
           path: vtl
 
+      - name: Setup V
+        uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
+        with:
+          version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+
       - name: Test release-pair validation
-        run: python3 vtl-tools/tools/test_check_paired_release.py
+        run: v test vtl-tools/tools/paired_release
 
       - name: Validate VTL manifest and resolve exact VSL tag
         id: vtl_manifest
         run: |
-          python3 vtl-tools/tools/check_paired_release.py \
+          v run vtl-tools/tools/check_paired_release.vsh \
             --vtl-tag "$VTL_CANDIDATE_TAG" \
             --vtl-manifest vtl/v.mod \
             --github-output "$GITHUB_OUTPUT"
@@ -63,15 +68,10 @@ jobs:
 
       - name: Validate both candidate manifests
         run: |
-          python3 vtl-tools/tools/check_paired_release.py \
+          v run vtl-tools/tools/check_paired_release.vsh \
             --vtl-tag "$VTL_CANDIDATE_TAG" \
             --vtl-manifest vtl/v.mod \
             --vsl-manifest vsl/v.mod
-
-      - name: Setup V
-        uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
-        with:
-          version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
 
       - name: Install system dependencies
         run: |

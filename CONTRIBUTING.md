@@ -101,7 +101,7 @@ gh pr create --repo vlang-science/vtl --title "nn: validate Conv2D stride (#123)
 - Verify zero missing docs locally:
 
 ```bash
-python3 tools/audit_public_docs.py --summary
+v run tools/audit_public_docs.vsh --summary
 # Must print: missing_public_docs=0
 ```
 
@@ -170,8 +170,8 @@ systemd-run --user --scope --quiet --working-directory="$HOME/.vmodules" \
 
 # 4. Run formatting, Markdown, public-docs, paired-release, and Danger unit checks
 cd "$HOME/.vmodules/vtl"
-python3 tools/audit_public_docs.py --summary
-python3 tools/test_check_paired_release.py
+v run tools/audit_public_docs.vsh --summary
+v test tools/paired_release
 node --check dangerfile.js .github/danger/danger-core.mjs .github/danger/dangerfile.test.mjs
 node --test .github/danger/dangerfile.test.mjs
 

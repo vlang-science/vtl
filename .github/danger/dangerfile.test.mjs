@@ -173,7 +173,7 @@ test('warns when non-test .v files change without *_test.v and skips warning for
 		}
 	);
 	assert.ok(resMissingTest.warnings.some((w) => w.includes('*_test.v')));
-	assert.ok(resMissingTest.messages.some((m) => m.includes('audit_public_docs.py --summary')));
+	assert.ok(resMissingTest.messages.some((m) => m.includes('audit_public_docs.vsh --summary')));
 
 	const resDocsOnly = runEval(
 		{},

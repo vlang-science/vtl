@@ -78,7 +78,7 @@ jobs:
           set -euo pipefail
           cd ~/.vmodules/vtl
           # shellcheck disable=SC2086
-          "$RUNNER_TEMP/venv/bin/python" benchmarks/vs_numpy/run_matrix.py \
+          v run benchmarks/vs_numpy/run_matrix.vsh \
             --out-dir "$RUNNER_TEMP/matrix" \
             --python "$RUNNER_TEMP/venv/bin/python" \
             --threads 2 \
