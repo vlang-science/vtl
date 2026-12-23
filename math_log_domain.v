@@ -50,7 +50,7 @@ fn logaddexp2_value(x f64, y f64) f64 {
 		return maximum
 	}
 	minimum := math.min(x, y)
-	return maximum + math.log2(1.0 + math.exp2(minimum - maximum))
+	return maximum + math.log1p(math.exp2(minimum - maximum)) / math.ln2
 }
 
 // copysign returns the magnitude of `magnitude` with the sign bit of `sign`.
