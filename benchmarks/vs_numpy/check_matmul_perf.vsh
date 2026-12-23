@@ -2,34 +2,27 @@
 
 // Fail the PR benchmark job when optimized VTL GEMM is over 3x slower.
 
+import flag
 import matrixlib
 import os
 
 fn main() {
-	args := os.args[1..]
-	mut annotate := false
-	mut json_path := ''
-	mut report_path := ''
-	mut i := 0
-	for i < args.len {
-		arg := args[i]
-		if arg == '--annotate' && !annotate {
-			annotate = true
-			i++
-		} else if arg == '--json-out' && json_path == '' && i + 1 < args.len {
-			json_path = args[i + 1]
-			i += 2
-		} else if report_path == '' && !arg.starts_with('-') {
-			report_path = arg
-			i++
-		} else {
-			report_path = ''
-			break
-		}
+	mut fp := flag.new_flag_parser(os.args)
+	fp.application('check_matmul_perf.vsh')
+	fp.description('Fail the PR benchmark job when optimized VTL GEMM is over 3x slower.')
+	fp.skip_executable()
+	fp.limit_free_args(1, 1) or {}
+
+	annotate := fp.bool('annotate', 0, false, 'append summary table to report')
+	json_path := fp.string('json-out', 0, '', 'write JSON results here')
+	help := fp.bool('help', `h`, false, 'display this help and exit')
+	if help {
+		println(fp.usage())
+		return
 	}
-	if report_path == '' || i != args.len {
+	rest := fp.finalize() or {
 		eprintln('usage: ${os.base(os.args[0])} [--annotate] [--json-out RESULTS.json] REPORT.md')
 		exit(2)
 	}
-	exit(matrixlib.check_report(report_path, annotate, json_path))
+	exit(matrixlib.check_report(rest[0], annotate, json_path))
 }

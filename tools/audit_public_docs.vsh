@@ -2,6 +2,7 @@
 
 // Audit public V declarations for immediate `//` documentation comments.
 
+import flag
 import os
 
 const public_kinds = ['fn', 'struct', 'interface', 'enum', 'type', 'const']
@@ -79,12 +80,7 @@ fn path_matches(rel string, pattern string) bool {
 }
 
 fn is_excluded(rel string, patterns []string) bool {
-	for pattern in patterns {
-		if path_matches(rel, pattern) {
-			return true
-		}
-	}
-	return false
+	return patterns.any(path_matches(rel, it))
 }
 
 fn declaration_kind(line string) string {
@@ -111,30 +107,14 @@ fn git_files(root string) ![]string {
 	if res.exit_code != 0 {
 		return error('git ls-files failed: ${res.output}')
 	}
-	mut files := []string{}
-	for line in res.output.split_into_lines() {
-		if line.len > 0 {
-			files << line
-		}
-	}
-	return files
+	return res.output.split_into_lines().filter(it.len > 0)
 }
 
 fn audit(root string, include []string, excludes []string) ![]MissingDoc {
 	mut missing := []MissingDoc{}
-	files := git_files(root)!
-	for rel in files {
-		if include.len > 0 {
-			mut included := false
-			for pat in include {
-				if path_matches(rel, pat) {
-					included = true
-					break
-				}
-			}
-			if !included {
-				continue
-			}
+	for rel in git_files(root)! {
+		if include.len > 0 && !include.any(path_matches(rel, it)) {
+			continue
 		}
 		if is_excluded(rel, excludes) {
 			continue
@@ -165,64 +145,29 @@ fn audit(root string, include []string, excludes []string) ![]MissingDoc {
 	return missing
 }
 
-fn print_usage() {
-	println('usage: audit_public_docs.vsh [--root ROOT] [--include GLOB] [--exclude GLOB] [--summary]')
-	println('')
-	println('Audit public V declarations for immediate `//` documentation comments.')
-}
-
 fn main() {
-	mut root := '.'
-	mut include := []string{}
-	mut excludes := default_excludes.clone()
-	mut summary := false
-
-	args := os.args[1..]
-	mut i := 0
-	for i < args.len {
-		arg := args[i]
-		match arg {
-			'-h', '--help' {
-				print_usage()
-				return
-			}
-			'--summary' {
-				summary = true
-				i++
-			}
-			'--root' {
-				if i + 1 >= args.len {
-					eprintln('error: --root requires an argument')
-					exit(2)
-				}
-				root = args[i + 1]
-				i += 2
-			}
-			'--include' {
-				if i + 1 >= args.len {
-					eprintln('error: --include requires an argument')
-					exit(2)
-				}
-				include << args[i + 1]
-				i += 2
-			}
-			'--exclude' {
-				if i + 1 >= args.len {
-					eprintln('error: --exclude requires an argument')
-					exit(2)
-				}
-				excludes << args[i + 1]
-				i += 2
-			}
-			else {
-				eprintln('error: unrecognized argument: ${arg}')
-				exit(2)
-			}
-		}
+	mut fp := flag.new_flag_parser(os.args)
+	fp.application('audit_public_docs.vsh')
+	fp.description('Audit public V declarations for immediate `//` documentation comments.')
+	fp.skip_executable()
+	fp.limit_free_args(0, 0) or {}
+	root := fp.string('root', 0, '.', 'repository root')
+	include := fp.string_multi('include', 0, 'glob of files to include; may be repeated')
+	extra_excludes := fp.string_multi('exclude', 0, 'additional glob of files to exclude; may be repeated')
+	summary := fp.bool('summary', 0, false, 'print only summary')
+	help := fp.bool('help', `h`, false, 'display this help and exit')
+	if help {
+		println(fp.usage())
+		return
+	}
+	_ := fp.finalize() or {
+		eprintln('error: ${err}')
+		exit(2)
 	}
 
-	abs_root := os.abs_path(root)
-	missing := audit(abs_root, include, excludes) or {
+	mut excludes := default_excludes.clone()
+	excludes << extra_excludes
+	missing := audit(os.abs_path(root), include, excludes) or {
 		eprintln('error: ${err}')
 		exit(1)
 	}

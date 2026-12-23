@@ -1,6 +1,7 @@
 module matrixlib
 
 import math
+import math.stats
 import os
 import strconv
 import x.json2
@@ -1921,14 +1922,9 @@ pub fn aggregate(per_run [][]Case) ![]AggEntry {
 pub fn stats_of(values []f64) RunStats {
 	mut sorted := values.clone()
 	sorted.sort()
-	mid := sorted.len / 2
-	median := if sorted.len % 2 == 1 {
-		sorted[mid]
-	} else {
-		(sorted[mid - 1] + sorted[mid]) / 2.0
-	}
-	min_v := sorted[0]
-	max_v := sorted[sorted.len - 1]
+	median := stats.median(sorted)
+	min_v := stats.min(sorted)
+	max_v := stats.max(sorted)
 	spread := if median > 0.0 { (max_v - min_v) / median } else { 0.0 }
 	return RunStats{
 		median_ms:  median

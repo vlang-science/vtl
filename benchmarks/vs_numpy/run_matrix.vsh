@@ -2,132 +2,44 @@
 
 // Single entry point for the reproducible VTL benchmark matrix (#729, #771).
 
+import flag
 import matrixlib
 import os
 import time
 import x.json2
 
-fn print_usage() {
-	println('usage: run_matrix.vsh [--out-dir DIR] [--build-dir DIR] [--v-command CMD] [--cc CC] [--python PY] [--reps N] [--warmup-runs N] [--threads N] [--run-timeout S] [--only LIST] [--reuse-binaries] [--quick]')
-}
-
 fn main() {
 	here := os.abs_path(os.dir(@FILE))
-	mut out_dir := 'benchmark-matrix'
-	mut build_dir := ''
-	mut v_command := os.getenv_opt('VTL_BENCH_V') or { 'v' }
-	mut cc := os.getenv_opt('VTL_BENCH_CC') or { 'gcc' }
-	mut python := os.find_abs_path_of_executable('python3') or { 'python3' }
-	mut reps := 3
-	mut warmup_runs := 1
-	mut threads := 2
-	mut run_timeout := 900
-	mut only := ''
-	mut reuse_binaries := false
-	mut quick := false
+	default_python := os.find_abs_path_of_executable('python3') or { 'python3' }
 
-	args := os.args[1..]
-	mut i := 0
-	for i < args.len {
-		arg := args[i]
-		match arg {
-			'-h', '--help' {
-				print_usage()
-				return
-			}
-			'--reuse-binaries' {
-				reuse_binaries = true
-				i++
-			}
-			'--quick' {
-				quick = true
-				i++
-			}
-			'--out-dir' {
-				if i + 1 >= args.len {
-					eprintln('error: --out-dir requires an argument')
-					exit(2)
-				}
-				out_dir = args[i + 1]
-				i += 2
-			}
-			'--build-dir' {
-				if i + 1 >= args.len {
-					eprintln('error: --build-dir requires an argument')
-					exit(2)
-				}
-				build_dir = args[i + 1]
-				i += 2
-			}
-			'--v-command' {
-				if i + 1 >= args.len {
-					eprintln('error: --v-command requires an argument')
-					exit(2)
-				}
-				v_command = args[i + 1]
-				i += 2
-			}
-			'--cc' {
-				if i + 1 >= args.len {
-					eprintln('error: --cc requires an argument')
-					exit(2)
-				}
-				cc = args[i + 1]
-				i += 2
-			}
-			'--python' {
-				if i + 1 >= args.len {
-					eprintln('error: --python requires an argument')
-					exit(2)
-				}
-				python = args[i + 1]
-				i += 2
-			}
-			'--reps' {
-				if i + 1 >= args.len {
-					eprintln('error: --reps requires an argument')
-					exit(2)
-				}
-				reps = args[i + 1].int()
-				i += 2
-			}
-			'--warmup-runs' {
-				if i + 1 >= args.len {
-					eprintln('error: --warmup-runs requires an argument')
-					exit(2)
-				}
-				warmup_runs = args[i + 1].int()
-				i += 2
-			}
-			'--threads' {
-				if i + 1 >= args.len {
-					eprintln('error: --threads requires an argument')
-					exit(2)
-				}
-				threads = args[i + 1].int()
-				i += 2
-			}
-			'--run-timeout' {
-				if i + 1 >= args.len {
-					eprintln('error: --run-timeout requires an argument')
-					exit(2)
-				}
-				run_timeout = args[i + 1].int()
-				i += 2
-			}
-			'--only' {
-				if i + 1 >= args.len {
-					eprintln('error: --only requires an argument')
-					exit(2)
-				}
-				only = args[i + 1]
-				i += 2
-			}
-			else {
-				eprintln('error: unrecognized argument: ${arg}')
-				exit(2)
-			}
-		}
+	mut fp := flag.new_flag_parser(os.args)
+	fp.application('run_matrix.vsh')
+	fp.description('Single entry point for the reproducible VTL benchmark matrix (#729, #771).')
+	fp.skip_executable()
+	fp.limit_free_args(0, 0) or {}
+
+	out_dir := fp.string('out-dir', 0, 'benchmark-matrix', 'directory for JSON/Markdown')
+	build_dir := fp.string('build-dir', 0, '', 'where -prod binaries go (default OUT/bin)')
+	mut v_command := fp.string('v-command', 0, os.getenv_opt('VTL_BENCH_V') or { 'v' },
+		'V launcher, e.g. v or ~/.cache/vlanes/vrun v')
+	cc := fp.string('cc', 0, os.getenv_opt('VTL_BENCH_CC') or { 'gcc' }, 'C compiler')
+	python := fp.string('python', 0, default_python, 'Python used for baselines')
+	mut reps := fp.int('reps', 0, 3, 'recorded executions per driver')
+	mut warmup_runs := fp.int('warmup-runs', 0, 1, 'discarded executions per driver')
+	threads := fp.int('threads', 0, 2, 'thread count pinned for drivers')
+	run_timeout := fp.int('run-timeout', 0, 900, 'per-run timeout in seconds')
+	only := fp.string('only', 0, '', 'comma list of benchmark names to run')
+	reuse_binaries := fp.bool('reuse-binaries', 0, false, 'skip compilation when binary already exists')
+	quick := fp.bool('quick', 0, false, '--reps 1 --warmup-runs 0')
+	help := fp.bool('help', `h`, false, 'display this help and exit')
+
+	if help {
+		println(fp.usage())
+		return
+	}
+	_ := fp.finalize() or {
+		eprintln('error: ${err}')
+		exit(2)
 	}
 
 	if quick {
@@ -171,13 +83,7 @@ fn main() {
 		caps:           caps
 	}
 
-	mut wanted := []string{}
-	for name in only.split(',') {
-		if name != '' {
-			wanted << name
-		}
-	}
-
+	wanted := only.split(',').filter(it != '')
 	mut benchmarks := []json2.Any{}
 	mut skipped := []json2.Any{}
 	for group in matrixlib.all_groups() {

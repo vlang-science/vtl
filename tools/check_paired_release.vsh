@@ -2,67 +2,31 @@
 
 // Validate that a VTL candidate and its exact VSL dependency form a release pair.
 
+import flag
 import os
 import paired_release
 
-fn print_usage() {
-	println('usage: check_paired_release.vsh --vtl-tag TAG [--vtl-manifest PATH] [--vsl-manifest PATH] [--github-output PATH]')
-}
-
 fn main() {
-	mut vtl_tag := ''
-	mut vtl_manifest := 'v.mod'
-	mut vsl_manifest := ''
-	mut github_output := ''
+	mut fp := flag.new_flag_parser(os.args)
+	fp.application('check_paired_release.vsh')
+	fp.description('Validate that a VTL candidate and its exact VSL dependency form a release pair.')
+	fp.skip_executable()
+	fp.limit_free_args(0, 0) or {}
 
-	args := os.args[1..]
-	mut i := 0
-	for i < args.len {
-		arg := args[i]
-		match arg {
-			'-h', '--help' {
-				print_usage()
-				return
-			}
-			'--vtl-tag' {
-				if i + 1 >= args.len {
-					eprintln('error: --vtl-tag requires an argument')
-					exit(2)
-				}
-				vtl_tag = args[i + 1]
-				i += 2
-			}
-			'--vtl-manifest' {
-				if i + 1 >= args.len {
-					eprintln('error: --vtl-manifest requires an argument')
-					exit(2)
-				}
-				vtl_manifest = args[i + 1]
-				i += 2
-			}
-			'--vsl-manifest' {
-				if i + 1 >= args.len {
-					eprintln('error: --vsl-manifest requires an argument')
-					exit(2)
-				}
-				vsl_manifest = args[i + 1]
-				i += 2
-			}
-			'--github-output' {
-				if i + 1 >= args.len {
-					eprintln('error: --github-output requires an argument')
-					exit(2)
-				}
-				github_output = args[i + 1]
-				i += 2
-			}
-			else {
-				eprintln('error: unrecognized argument: ${arg}')
-				exit(2)
-			}
-		}
+	vtl_tag := fp.string('vtl-tag', 0, '', 'VTL candidate tag, e.g. v1.2.3')
+	vtl_manifest := fp.string('vtl-manifest', 0, 'v.mod', 'Path to VTL manifest')
+	vsl_manifest := fp.string('vsl-manifest', 0, '', 'Validate the checked-out VSL manifest')
+	github_output := fp.string('github-output', 0, '', 'Write the resolved tag as a workflow output')
+	help := fp.bool('help', `h`, false, 'display this help and exit')
+
+	if help {
+		println(fp.usage())
+		return
 	}
-
+	_ := fp.finalize() or {
+		eprintln('error: ${err}')
+		exit(2)
+	}
 	if vtl_tag == '' {
 		eprintln('error: --vtl-tag is required')
 		exit(2)
