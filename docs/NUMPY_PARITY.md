@@ -977,7 +977,7 @@ backends. Contiguous `f64` p=2 vector norms use VSL's backend-dispatching
 OpenCL currently covers tensor transfer and a small `add_scalar` smoke path;
 broader compute and neural-network dispatch are tracked in
 [#750](https://github.com/vlang-science/vtl/issues/750). A reproducible NumPy/PyTorch
-benchmark matrix with a single entry point (`benchmarks/vs_numpy/run_matrix.py`,
+benchmark matrix with a single entry point (`benchmarks/vs_numpy/run_matrix.vsh`,
 documented in
 [`benchmarks/vs_numpy/README.md`][bench-matrix])
 emits JSON and a Markdown table with explicit `skipped` records for missing

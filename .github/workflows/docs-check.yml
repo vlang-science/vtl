@@ -32,9 +32,16 @@ jobs:
           fetch-depth: 0
           path: vtl
 
-      - name: Audit public documentation
+      - name: Setup V
+        id: setup_v
         if: ${{ success() && !cancelled() && steps.checkout_vtl.outcome == 'success' }}
-        run: python3 vtl/tools/audit_public_docs.py --root vtl --summary
+        uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
+        with:
+          version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+
+      - name: Audit public documentation
+        if: ${{ success() && !cancelled() && steps.setup_v.outcome == 'success' }}
+        run: v run vtl/tools/audit_public_docs.vsh --root vtl --summary
 
       - name: Detect changed Markdown
         if: ${{ success() && !cancelled() && steps.checkout_vtl.outcome == 'success' }}
@@ -67,13 +74,6 @@ jobs:
           persist-credentials: false
           repository: vlang-science/vsl
           path: vsl
-
-      - name: Setup V
-        id: setup_v
-        if: ${{ success() && !cancelled() && steps.markdown.outputs.files != '' && steps.checkout_vsl.outcome == 'success' }}
-        uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
-        with:
-          version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
 
       - name: Copy VTL source code to V Modules
         id: copy_vtl_source_code_to_v_modules

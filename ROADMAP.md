@@ -23,7 +23,7 @@
   to [`vlang-science.github.io/vtl/`](https://vlang-science.github.io/vtl/), adopted the
   transparent vector brand logo, and enabled fork-safe auto-close for newly opened unlinked PRs.
 - **Public Documentation Zero Debt (`142d6856`):** Achieved `missing_public_docs=0` across all
-  public VTL declarations via `tools/audit_public_docs.py`.
+  public VTL declarations via `tools/audit_public_docs.vsh`.
 - **Tensor Core, Shape & Sparse Foundations:**
   - Owning contiguous tensor clones (`#911`)
   - Audited tensor shape operator semantics and contract tests (`#930`,
@@ -67,7 +67,7 @@
    Higher-order autograd, functional transforms, stacked recurrent layers, optimizer schedulers,
    worker prefetching, and distributed/mixed-precision primitives.
 4. **Maintainer DX & Paired Releases:** Keep `vtl` and `vsl` lockstep-validated via
-   `tools/check_paired_release.py` and synced across `vlang-science` Projects `#1`–`#3`.
+   `tools/check_paired_release.vsh` and synced across `vlang-science` Projects `#1`–`#3`.
 
 ---
 
@@ -146,7 +146,7 @@ All open and closed roadmap items across `vlang-science/vsl` and `vlang-science/
 | VSL CUDA (`vsl/cuda`, cuBLAS/cuDNN) | [vlang-science/vsl](https://github.com/vlang-science/vsl) | Shipped (`#280`); GPU memory pool (`#526`) & CUDA LayerNorm (`#550`) active |
 | VSL Vulkan compute (`vsl/vulkan`) | [vlang-science/vsl](https://github.com/vlang-science/vsl) | Shipped (`#283`–`#284`, `adam_step` `#305`) |
 | VSL OpenCL (`vsl/vcl`) | [vlang-science/vsl](https://github.com/vlang-science/vsl) | VSL kernels exist; VTL dispatch open in `#750` |
-| Paired release manifest gate | [vlang-science/vtl](https://github.com/vlang-science/vtl) | Enforced by `tools/check_paired_release.py` & `.github/workflows/paired-release.yml` |
+| Paired release manifest gate | [vlang-science/vtl](https://github.com/vlang-science/vtl) | Enforced by `tools/check_paired_release.vsh` & `.github/workflows/paired-release.yml` |
 
 ---
 

@@ -42,5 +42,5 @@ Measured on AMD Ryzen 9 5900X (`V 0.5.2`, `GCC 16.2.1`, `-prod -cflags "-march=n
 ## 4. Reproduce Locally
 
 ```sh
-python3 benchmarks/vs_numpy/run_matrix.py --out-dir /tmp/vtl-bench-out
+v run benchmarks/vs_numpy/run_matrix.vsh --out-dir /tmp/vtl-bench-out
 ```

@@ -16,7 +16,7 @@ This document defines ownership, triage and review SLAs, release cadence, and CI
 | Security / parser reports | 72 hours initial ack | Private advisory (`SECURITY.md`) |
 | Bug reports & regressions | 5 business days | Must include minimal V reproduction |
 | Pull request first review | 7 business days | Link an issue (`Closes`/`Refs #n`) |
-| `vtl`/`vsl` lockstep tags | Coordinated `v<version>` | Checked by `check_paired_release.py` |
+| `vtl`/`vsl` lockstep tags | Coordinated `v<version>` | Checked by `check_paired_release.vsh` |
 
 ## Release Cadence
 

@@ -21,8 +21,8 @@ Vlang ML Roadmap (https://github.com/orgs/vlang-science/projects/1) context.
 
 ## Verification Checklist
 - [ ] `v fmt -verify vtl` passes
-- [ ] `python3 tools/audit_public_docs.py --summary` reports `missing_public_docs=0`
+- [ ] `v run tools/audit_public_docs.vsh --summary` reports `missing_public_docs=0`
 - [ ] Targeted `v test` suite passes locally (independent error tests — no chained `or { return
       }` blocks in one `fn test_*`)
 - [ ] `v check-md -hide-warnings` passes on modified Markdown files
-- [ ] `python3 tools/test_check_paired_release.py` passes (if touching `v.mod` or release tools)
+- [ ] `v test tools/paired_release` passes (if touching `v.mod` or release tools)

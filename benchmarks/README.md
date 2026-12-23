@@ -12,7 +12,7 @@ These checks do not establish library-wide performance parity.
 
 ## Reproducible matrix (single entry point)
 
-`python3 benchmarks/vs_numpy/run_matrix.py --out-dir DIR` compiles the
+`v run benchmarks/vs_numpy/run_matrix.vsh --out-dir DIR` compiles the
 benchmark drivers with `-prod`, runs the matched NumPy and (when installed)
 PyTorch baselines, validates checksums, and writes `DIR/results.json` plus a
 Markdown table `DIR/results.md`. Unavailable backends or libraries are recorded

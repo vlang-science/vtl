@@ -14,14 +14,14 @@ VJOBS=2 /tmp/vtl-tanh-bench
 OPENBLAS_NUM_THREADS=2 python3 ./vtl/benchmarks/vs_numpy/numpy_tanh_baseline.py
 ```
 
-The PR benchmark workflow feeds these rows into `check_matmul_perf.py`, which
+The PR benchmark workflow feeds these rows into `check_matmul_perf.vsh`, which
 adds a `contiguous-tanh` group to the machine-readable JSON matrix and fails
 closed on a checksum mismatch. This extends [#729](https://github.com/vlang-science/vtl/issues/729)
 with an elementwise case; it is not a general performance claim.
 
 ## Single entry point: the benchmark matrix
 
-`run_matrix.py` drives the existing V/NumPy/PyTorch driver pairs in this
+`run_matrix.vsh` drives the existing V/NumPy/PyTorch driver pairs in this
 directory and writes one machine-readable `results.json` (`schema_version` 3)
 and one Markdown table `results.md`. It compiles every VTL driver with
 `-prod` before any timed execution, then runs each driver `--warmup-runs`
@@ -31,9 +31,9 @@ across executions together with environment metadata and checksum validation.
 
 ```bash
 cd ~/.vmodules
-python3 vtl/benchmarks/vs_numpy/run_matrix.py --out-dir /tmp/vtl-matrix
+v run vtl/benchmarks/vs_numpy/run_matrix.vsh --out-dir /tmp/vtl-matrix
 # serialized/capped V launcher (as used by the maintainers' lanes):
-python3 vtl/benchmarks/vs_numpy/run_matrix.py --v-command "$HOME/.cache/vlanes/vrun v"
+v run vtl/benchmarks/vs_numpy/run_matrix.vsh --v-command "$HOME/.cache/vlanes/vrun v"
 # options: --quick (1 recorded run), --only cpu-gemm,ptp, --reps N, --threads N,
 #          --reuse-binaries (iteration only), --build-dir DIR
 ```
