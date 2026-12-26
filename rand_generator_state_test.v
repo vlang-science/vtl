@@ -56,7 +56,9 @@ fn test_random_generator_snapshot_serializes_and_restores_exact_stream_state() !
 	}
 
 	generator.free()
-	reference.free()
+	unsafe {
+		reference.free()
+	}
 	restored.free()
 	restored_again.free()
 }
