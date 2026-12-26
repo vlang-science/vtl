@@ -4,7 +4,7 @@ import math
 import math.stats
 import os
 import strconv
-import x.json2
+import json2
 
 pub const matrix_schema_version = 3
 

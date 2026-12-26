@@ -1,6 +1,7 @@
 module internal
 
 import math
+import simd
 import vsl.float.float32 as vsl_f32
 import vsl.float.float64 as vsl_f64
 import vtl
@@ -21,9 +22,215 @@ pub fn tanh[T](x &vtl.Tensor[T]) &vtl.Tensor[T] {
 
 // deriv_tanh exposes this operation as part of the public API.
 @[direct_array_access]
+fn deriv_tanh_f64_simd(mut dst []f64, grad []f64, cached []f64) {
+	n := dst.len
+	one := simd.splat_f64x4(1.0)
+	mut i := 0
+	for ; i + 4 <= n; i += 4 {
+		g := simd.load_f64x4_at(grad, i)
+		c := simd.load_f64x4_at(cached, i)
+		(g * (one - c * c)).store_at(mut dst, i)
+	}
+	for ; i < n; i++ {
+		c := cached[i]
+		dst[i] = grad[i] * (1.0 - c * c)
+	}
+}
+
+@[direct_array_access]
+fn deriv_tanh_f32_simd(mut dst []f32, grad []f32, cached []f32) {
+	n := dst.len
+	one := simd.splat_f32x8(1.0)
+	mut i := 0
+	for ; i + 8 <= n; i += 8 {
+		g := simd.load_f32x8_at(grad, i)
+		c := simd.load_f32x8_at(cached, i)
+		(g * (one - c * c)).store_at(mut dst, i)
+	}
+	for ; i < n; i++ {
+		c := cached[i]
+		dst[i] = grad[i] * (f32(1.0) - c * c)
+	}
+}
+
+@[direct_array_access]
+fn deriv_sigmoid_f64_simd(mut dst []f64, grad []f64, cached []f64) {
+	n := dst.len
+	one := simd.splat_f64x4(1.0)
+	mut i := 0
+	for ; i + 4 <= n; i += 4 {
+		g := simd.load_f64x4_at(grad, i)
+		c := simd.load_f64x4_at(cached, i)
+		(g * c * (one - c)).store_at(mut dst, i)
+	}
+	for ; i < n; i++ {
+		c := cached[i]
+		dst[i] = grad[i] * c * (1.0 - c)
+	}
+}
+
+@[direct_array_access]
+fn deriv_sigmoid_f32_simd(mut dst []f32, grad []f32, cached []f32) {
+	n := dst.len
+	one := simd.splat_f32x8(1.0)
+	mut i := 0
+	for ; i + 8 <= n; i += 8 {
+		g := simd.load_f32x8_at(grad, i)
+		c := simd.load_f32x8_at(cached, i)
+		(g * c * (one - c)).store_at(mut dst, i)
+	}
+	for ; i < n; i++ {
+		c := cached[i]
+		dst[i] = grad[i] * c * (f32(1.0) - c)
+	}
+}
+
+@[direct_array_access]
+fn relu_f64_simd(mut dst []f64, src []f64) {
+	n := dst.len
+	zero := simd.splat_f64x4(0.0)
+	mut i := 0
+	for ; i + 4 <= n; i += 4 {
+		v := simd.load_f64x4_at(src, i)
+		simd.select_f64x4(v.lt(zero), zero, v).store_at(mut dst, i)
+	}
+	for ; i < n; i++ {
+		v := src[i]
+		dst[i] = if v < 0.0 { 0.0 } else { v }
+	}
+}
+
+@[direct_array_access]
+fn relu_f32_simd(mut dst []f32, src []f32) {
+	n := dst.len
+	zero := simd.splat_f32x8(0.0)
+	mut i := 0
+	for ; i + 8 <= n; i += 8 {
+		v := simd.load_f32x8_at(src, i)
+		simd.select_f32x8(v.lt(zero), zero, v).store_at(mut dst, i)
+	}
+	for ; i < n; i++ {
+		v := src[i]
+		dst[i] = if v < f32(0.0) { f32(0.0) } else { v }
+	}
+}
+
+@[direct_array_access]
+fn deriv_relu_f64_simd(mut dst []f64, grad []f64, cached []f64) {
+	n := dst.len
+	zero := simd.splat_f64x4(0.0)
+	mut i := 0
+	for ; i + 4 <= n; i += 4 {
+		g := simd.load_f64x4_at(grad, i)
+		c := simd.load_f64x4_at(cached, i)
+		simd.select_f64x4(c.lt(zero), zero, g).store_at(mut dst, i)
+	}
+	for ; i < n; i++ {
+		dst[i] = if cached[i] < 0.0 { 0.0 } else { grad[i] }
+	}
+}
+
+@[direct_array_access]
+fn deriv_relu_f32_simd(mut dst []f32, grad []f32, cached []f32) {
+	n := dst.len
+	zero := simd.splat_f32x8(0.0)
+	mut i := 0
+	for ; i + 8 <= n; i += 8 {
+		g := simd.load_f32x8_at(grad, i)
+		c := simd.load_f32x8_at(cached, i)
+		simd.select_f32x8(c.lt(zero), zero, g).store_at(mut dst, i)
+	}
+	for ; i < n; i++ {
+		dst[i] = if cached[i] < f32(0.0) { f32(0.0) } else { grad[i] }
+	}
+}
+
+@[direct_array_access]
+fn leaky_relu_f64_simd(mut dst []f64, src []f64, alpha f64) {
+	n := dst.len
+	zero := simd.splat_f64x4(0.0)
+	av := simd.splat_f64x4(alpha)
+	mut i := 0
+	for ; i + 4 <= n; i += 4 {
+		v := simd.load_f64x4_at(src, i)
+		simd.select_f64x4(v.lt(zero), av * v, v).store_at(mut dst, i)
+	}
+	for ; i < n; i++ {
+		v := src[i]
+		dst[i] = if v < 0.0 { alpha * v } else { v }
+	}
+}
+
+@[direct_array_access]
+fn leaky_relu_f32_simd(mut dst []f32, src []f32, alpha f32) {
+	n := dst.len
+	zero := simd.splat_f32x8(0.0)
+	av := simd.splat_f32x8(alpha)
+	mut i := 0
+	for ; i + 8 <= n; i += 8 {
+		v := simd.load_f32x8_at(src, i)
+		simd.select_f32x8(v.lt(zero), av * v, v).store_at(mut dst, i)
+	}
+	for ; i < n; i++ {
+		v := src[i]
+		dst[i] = if v < f32(0.0) { alpha * v } else { v }
+	}
+}
+
+@[direct_array_access]
+fn deriv_leaky_relu_f64_simd(mut dst []f64, grad []f64, cached []f64, alpha f64) {
+	n := dst.len
+	zero := simd.splat_f64x4(0.0)
+	av := simd.splat_f64x4(alpha)
+	mut i := 0
+	for ; i + 4 <= n; i += 4 {
+		g := simd.load_f64x4_at(grad, i)
+		c := simd.load_f64x4_at(cached, i)
+		simd.select_f64x4(c.lt(zero), av * g, g).store_at(mut dst, i)
+	}
+	for ; i < n; i++ {
+		dst[i] = if cached[i] < 0.0 { alpha * grad[i] } else { grad[i] }
+	}
+}
+
+@[direct_array_access]
+fn deriv_leaky_relu_f32_simd(mut dst []f32, grad []f32, cached []f32, alpha f32) {
+	n := dst.len
+	zero := simd.splat_f32x8(0.0)
+	av := simd.splat_f32x8(alpha)
+	mut i := 0
+	for ; i + 8 <= n; i += 8 {
+		g := simd.load_f32x8_at(grad, i)
+		c := simd.load_f32x8_at(cached, i)
+		simd.select_f32x8(c.lt(zero), av * g, g).store_at(mut dst, i)
+	}
+	for ; i < n; i++ {
+		dst[i] = if cached[i] < f32(0.0) { alpha * grad[i] } else { grad[i] }
+	}
+}
+
+fn is_dense_flat[T](t &vtl.Tensor[T]) bool {
+	return t.is_row_major_contiguous() && t.data.data.len == t.size
+}
+
+// deriv_tanh computes the derivative of tanh.
+@[direct_array_access]
 pub fn deriv_tanh[T](gradient &vtl.Tensor[T], cached &vtl.Tensor[T]) !&vtl.Tensor[T] {
 	if can_flat_activation_backward[T](gradient, cached) {
 		mut result := vtl.tensor_like[T](gradient)
+		$if T is f64 {
+			mut d := unsafe { *(&[]f64(voidptr(&result.data.data))) }
+			g := unsafe { *(&[]f64(voidptr(&gradient.data.data))) }
+			c := unsafe { *(&[]f64(voidptr(&cached.data.data))) }
+			deriv_tanh_f64_simd(mut d, g, c)
+			return result
+		} $else $if T is f32 {
+			mut d := unsafe { *(&[]f32(voidptr(&result.data.data))) }
+			g := unsafe { *(&[]f32(voidptr(&gradient.data.data))) }
+			c := unsafe { *(&[]f32(voidptr(&cached.data.data))) }
+			deriv_tanh_f32_simd(mut d, g, c)
+			return result
+		}
 		for i in 0 .. gradient.size {
 			value := cached.data.data[i]
 			result.data.data[i] = gradient.data.data[i] * (vtl.cast[T](1) - value * value)
@@ -68,6 +275,19 @@ fn stable_sigmoid(x f64) f64 {
 pub fn deriv_sigmoid[T](gradient &vtl.Tensor[T], cached &vtl.Tensor[T]) !&vtl.Tensor[T] {
 	if can_flat_activation_backward[T](gradient, cached) {
 		mut result := vtl.tensor_like[T](gradient)
+		$if T is f64 {
+			mut d := unsafe { *(&[]f64(voidptr(&result.data.data))) }
+			g := unsafe { *(&[]f64(voidptr(&gradient.data.data))) }
+			c := unsafe { *(&[]f64(voidptr(&cached.data.data))) }
+			deriv_sigmoid_f64_simd(mut d, g, c)
+			return result
+		} $else $if T is f32 {
+			mut d := unsafe { *(&[]f32(voidptr(&result.data.data))) }
+			g := unsafe { *(&[]f32(voidptr(&gradient.data.data))) }
+			c := unsafe { *(&[]f32(voidptr(&cached.data.data))) }
+			deriv_sigmoid_f32_simd(mut d, g, c)
+			return result
+		}
 		for i in 0 .. gradient.size {
 			value := cached.data.data[i]
 			result.data.data[i] = gradient.data.data[i] * value * (vtl.cast[T](1) - value)
@@ -93,6 +313,23 @@ fn can_flat_activation_backward[T](gradient &vtl.Tensor[T], cached &vtl.Tensor[T
 // relu exposes this operation as part of the public API.
 @[inline]
 pub fn relu[T](x &vtl.Tensor[T]) &vtl.Tensor[T] {
+	$if T is f64 {
+		if is_dense_flat[T](x) {
+			mut result := vtl.tensor_like[T](x)
+			mut d := unsafe { *(&[]f64(voidptr(&result.data.data))) }
+			s := unsafe { *(&[]f64(voidptr(&x.data.data))) }
+			relu_f64_simd(mut d, s)
+			return result
+		}
+	} $else $if T is f32 {
+		if is_dense_flat[T](x) {
+			mut result := vtl.tensor_like[T](x)
+			mut d := unsafe { *(&[]f32(voidptr(&result.data.data))) }
+			s := unsafe { *(&[]f32(voidptr(&x.data.data))) }
+			relu_f32_simd(mut d, s)
+			return result
+		}
+	}
 	return x.map_values(fn [T](val T) T {
 		if val < 0 {
 			return vtl.cast[T](0)
@@ -110,6 +347,19 @@ pub fn relu[T](x &vtl.Tensor[T]) &vtl.Tensor[T] {
 pub fn deriv_relu[T](gradient &vtl.Tensor[T], cached &vtl.Tensor[T]) !&vtl.Tensor[T] {
 	if can_flat_activation_backward[T](gradient, cached) {
 		mut result := vtl.tensor_like[T](gradient)
+		$if T is f64 {
+			mut d := unsafe { *(&[]f64(voidptr(&result.data.data))) }
+			g := unsafe { *(&[]f64(voidptr(&gradient.data.data))) }
+			c := unsafe { *(&[]f64(voidptr(&cached.data.data))) }
+			deriv_relu_f64_simd(mut d, g, c)
+			return result
+		} $else $if T is f32 {
+			mut d := unsafe { *(&[]f32(voidptr(&result.data.data))) }
+			g := unsafe { *(&[]f32(voidptr(&gradient.data.data))) }
+			c := unsafe { *(&[]f32(voidptr(&cached.data.data))) }
+			deriv_relu_f32_simd(mut d, g, c)
+			return result
+		}
 		for i in 0 .. gradient.size {
 			result.data.data[i] = if cached.data.data[i] < 0 {
 				vtl.cast[T](0)
@@ -136,6 +386,23 @@ pub fn deriv_relu[T](gradient &vtl.Tensor[T], cached &vtl.Tensor[T]) !&vtl.Tenso
 // leaky_relu exposes this operation as part of the public API.
 @[inline]
 pub fn leaky_relu[T](x &vtl.Tensor[T], alpha T) &vtl.Tensor[T] {
+	$if T is f64 {
+		if is_dense_flat[T](x) {
+			mut result := vtl.tensor_like[T](x)
+			mut d := unsafe { *(&[]f64(voidptr(&result.data.data))) }
+			s := unsafe { *(&[]f64(voidptr(&x.data.data))) }
+			leaky_relu_f64_simd(mut d, s, f64(alpha))
+			return result
+		}
+	} $else $if T is f32 {
+		if is_dense_flat[T](x) {
+			mut result := vtl.tensor_like[T](x)
+			mut d := unsafe { *(&[]f32(voidptr(&result.data.data))) }
+			s := unsafe { *(&[]f32(voidptr(&x.data.data))) }
+			leaky_relu_f32_simd(mut d, s, f32(alpha))
+			return result
+		}
+	}
 	return x.map_values(fn [alpha] [T](val T) T {
 		if val < 0 {
 			return alpha * val
@@ -153,6 +420,19 @@ pub fn leaky_relu[T](x &vtl.Tensor[T], alpha T) &vtl.Tensor[T] {
 pub fn deriv_leaky_relu[T](gradient &vtl.Tensor[T], cached &vtl.Tensor[T], alpha T) !&vtl.Tensor[T] {
 	if can_flat_activation_backward[T](gradient, cached) {
 		mut result := vtl.tensor_like[T](gradient)
+		$if T is f64 {
+			mut d := unsafe { *(&[]f64(voidptr(&result.data.data))) }
+			g := unsafe { *(&[]f64(voidptr(&gradient.data.data))) }
+			c := unsafe { *(&[]f64(voidptr(&cached.data.data))) }
+			deriv_leaky_relu_f64_simd(mut d, g, c, f64(alpha))
+			return result
+		} $else $if T is f32 {
+			mut d := unsafe { *(&[]f32(voidptr(&result.data.data))) }
+			g := unsafe { *(&[]f32(voidptr(&gradient.data.data))) }
+			c := unsafe { *(&[]f32(voidptr(&cached.data.data))) }
+			deriv_leaky_relu_f32_simd(mut d, g, c, f32(alpha))
+			return result
+		}
 		for i in 0 .. gradient.size {
 			result.data.data[i] = if cached.data.data[i] < 0 {
 				alpha * gradient.data.data[i]

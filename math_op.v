@@ -9,6 +9,13 @@ import math
 // add exposes this operation as part of the public API.
 @[inline]
 pub fn (a &Tensor[T]) add[T](b &Tensor[T]) !&Tensor[T] {
+	$if T is $int || T is $float {
+		if a.shape == b.shape && is_dense_linear(a) && is_dense_linear(b) {
+			mut ret := tensor_like_overwrite[T](a)
+			arith_binary_slices[T](mut ret.data.data, a.data.data, b.data.data, .add)
+			return ret
+		}
+	}
 	return a.map_pair_values[T](b, fn [T](a T, b T) T {
 		$if T is bool {
 			return td[T](a).bool() || td[T](b).bool()
@@ -52,6 +59,13 @@ pub fn (a &Tensor[T]) add_scalar[T](scalar T) !&Tensor[T] {
 // subtract exposes this operation as part of the public API.
 @[inline]
 pub fn (a &Tensor[T]) subtract[T](b &Tensor[T]) !&Tensor[T] {
+	$if T is $int || T is $float {
+		if a.shape == b.shape && is_dense_linear(a) && is_dense_linear(b) {
+			mut ret := tensor_like_overwrite[T](a)
+			arith_binary_slices[T](mut ret.data.data, a.data.data, b.data.data, .subtract)
+			return ret
+		}
+	}
 	return a.map_pair_values[T](b, fn [T](a T, b T) T {
 		$if T is bool {
 			return td[T](a).bool() && !td[T](b).bool()
@@ -95,6 +109,13 @@ pub fn (a &Tensor[T]) subtract_scalar[T](scalar T) !&Tensor[T] {
 // divide exposes this operation as part of the public API.
 @[inline]
 pub fn (a &Tensor[T]) divide[T](b &Tensor[T]) !&Tensor[T] {
+	$if T is $int || T is $float {
+		if a.shape == b.shape && is_dense_linear(a) && is_dense_linear(b) {
+			mut ret := tensor_like_overwrite[T](a)
+			arith_binary_slices[T](mut ret.data.data, a.data.data, b.data.data, .divide)
+			return ret
+		}
+	}
 	return a.map_pair_values[T](b, fn [T](a T, b T) T {
 		$if T is bool || T is string {
 			panic(@FN + ' is not supported for type ${typeof(a).name}')
@@ -198,6 +219,13 @@ fn numpy_floor_divide[T](x T, y T) T {
 // multiply exposes this operation as part of the public API.
 @[inline]
 pub fn (a &Tensor[T]) multiply[T](b &Tensor[T]) !&Tensor[T] {
+	$if T is $int || T is $float {
+		if a.shape == b.shape && is_dense_linear(a) && is_dense_linear(b) {
+			mut ret := tensor_like_overwrite[T](a)
+			arith_binary_slices[T](mut ret.data.data, a.data.data, b.data.data, .multiply)
+			return ret
+		}
+	}
 	return a.map_pair_values[T](b, fn [T](a T, b T) T {
 		$if T is bool || T is string {
 			panic(@FN + ' is not supported for type ${typeof(a).name}')

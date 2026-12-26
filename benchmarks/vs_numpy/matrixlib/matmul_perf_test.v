@@ -3,7 +3,7 @@ module matrixlib
 import math
 import os
 import time
-import x.json2
+import json2
 
 fn make_report(vtl_f64 f64, vtl_f32 f64) string {
 	return 'gemm | 512x512 | 3.0 | ${vtl_f64}

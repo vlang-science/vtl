@@ -1,7 +1,9 @@
 module vtl
 
-import vsl.la as vsl_la
 import math.complex as vcomplex
+import simd
+import sync
+import vsl.la as vsl_la
 
 // einsum evaluates an Einstein summation expression over one or more tensors.
 // It supports alphabetic axis labels, explicit or implicit output labels,
@@ -309,12 +311,29 @@ fn einsum_fill_index(linear int, shape []int, mut index []int) {
 	}
 }
 
+@[direct_array_access]
+fn dot_f64_simd_slice(a []f64, a_off int, b []f64, b_off int, n int) f64 {
+	mut acc_v := simd.splat_f64x4(0.0)
+	mut i := 0
+	for ; i + 4 <= n; i += 4 {
+		acc_v = simd.load_f64x4_at(a, a_off + i).mul_add(simd.load_f64x4_at(b, b_off + i), acc_v)
+	}
+	mut acc := acc_v.sum()
+	for ; i < n; i++ {
+		acc += a[a_off + i] * b[b_off + i]
+	}
+	return acc
+}
+
 // vdot returns the dot product of two flattened tensors, conjugating the
 // first argument for complex inputs. For real f64 tensors this matches
 // NumPy's `numpy.vdot`.
 pub fn vdot(a &Tensor[f64], b &Tensor[f64]) !f64 {
 	if a.size != b.size {
 		return error('vdot: inputs must have the same number of elements')
+	}
+	if is_dense_linear(a) && is_dense_linear(b) {
+		return dot_f64_simd_slice(a.data.data, 0, b.data.data, 0, a.size)
 	}
 	mut result := 0.0
 	for i in 0 .. a.size {
@@ -331,6 +350,9 @@ pub fn inner(a &Tensor[f64], b &Tensor[f64]) !f64 {
 	}
 	if a.size != b.size {
 		return error('inner: inputs must have the same length')
+	}
+	if is_dense_linear(a) && is_dense_linear(b) {
+		return dot_f64_simd_slice(a.data.data, 0, b.data.data, 0, a.size)
 	}
 	mut result := 0.0
 	for i in 0 .. a.size {
@@ -357,6 +379,26 @@ pub fn vecdot(a &Tensor[f64], b &Tensor[f64]) !&Tensor[f64] {
 	}
 	lines := if rank == 1 { 1 } else { a.size / last }
 	mut result := []f64{len: lines}
+	if is_dense_linear(a) && is_dense_linear(b) {
+		aa := a.data.data
+		bb := b.data.data
+		if lines >= 256 && a.size >= 16_384 {
+			mut res_ref := &result
+			sync.parallel_for(0, lines, fn [aa, bb, last, mut res_ref] (line int) {
+				off := line * last
+				val := dot_f64_simd_slice(aa, off, bb, off, last)
+				unsafe {
+					res_ref[line] = val
+				}
+			})
+		} else {
+			for line in 0 .. lines {
+				off := line * last
+				result[line] = dot_f64_simd_slice(aa, off, bb, off, last)
+			}
+		}
+		return from_array[f64](result, out_shape)
+	}
 	for line in 0 .. lines {
 		mut acc := 0.0
 		for i in 0 .. last {

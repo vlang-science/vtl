@@ -103,7 +103,7 @@ jobs:
         if: ${{ success() && !cancelled() && steps.checkout_vtl.outcome == 'success' }}
         uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
         with:
-          version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+          version: d339825c9603448b2cbff630078ffc2b746d5269
 
       - name: Test paired release validator
         if: ${{ success() && !cancelled() && steps.setup_v.outcome == 'success' }}
@@ -221,7 +221,7 @@ jobs:
         if: ${{ success() && !cancelled() && steps.checkout_vsl.outcome == 'success' }}
         uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
         with:
-          version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+          version: d339825c9603448b2cbff630078ffc2b746d5269
 
       - name: Move VTL source code to V Modules
         id: move_vtl_source_code_to_v_modules
@@ -316,7 +316,7 @@ jobs:
         if: ${{ success() && !cancelled() && steps.checkout_vsl.outcome == 'success' }}
         uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
         with:
-          version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+          version: d339825c9603448b2cbff630078ffc2b746d5269
 
       - name: Move modules to V Modules
         id: move_modules_to_v_modules
@@ -381,7 +381,7 @@ jobs:
         if: ${{ success() && !cancelled() && steps.checkout_vsl.outcome == 'success' }}
         uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
         with:
-          version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+          version: d339825c9603448b2cbff630078ffc2b746d5269
 
       - name: Move modules to V Modules
         id: move_modules_to_v_modules
@@ -446,7 +446,7 @@ jobs:
         with:
           persist-credentials: false
           repository: vlang/v
-          ref: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+          ref: d339825c9603448b2cbff630078ffc2b746d5269
           path: v
 
       - name: Checkout V Windows bootstrap source
@@ -456,7 +456,7 @@ jobs:
         with:
           persist-credentials: false
           repository: vlang/vc
-          ref: caf995ea5694ba9f2a044972e3b74388576bde8c
+          ref: 0e2608dd511682b3f447fd5728cd77785253cb11
           path: v/vc
 
       - name: Checkout bundled Windows TCC

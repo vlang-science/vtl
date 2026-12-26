@@ -1,7 +1,7 @@
 module matrixlib
 
 import math
-import x.json2
+import json2
 
 const pair_text = 'vtl | device=cpu | dtype=float64 | backend=pure-V
 source | op | size | median_ms | stddev_ms | checksum
