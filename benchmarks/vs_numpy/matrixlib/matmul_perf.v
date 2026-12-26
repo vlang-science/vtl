@@ -4,7 +4,7 @@ import math
 import os
 import runtime
 import strconv
-import x.json2
+import json2
 
 pub const max_slowdown = 3.0
 pub const svd_sizes = [16, 32, 64, 128]

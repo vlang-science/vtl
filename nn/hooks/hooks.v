@@ -43,17 +43,17 @@ pub enum HookKind {
 
 struct PreEntry[T] {
 	id   int
-	hook ForwardPreHook[T]
+	hook ForwardPreHook[T] @[required]
 }
 
 struct PostEntry[T] {
 	id   int
-	hook ForwardHook[T]
+	hook ForwardHook[T] @[required]
 }
 
 struct BackEntry[T] {
 	id   int
-	hook BackwardHook[T]
+	hook BackwardHook[T] @[required]
 }
 
 // HookRegistry holds the registered hooks of one wrapped module. The wrapper and every

@@ -122,7 +122,9 @@ pub fn new_random_generator(seed int) RandomGenerator {
 
 // free releases the generator's underlying pseudorandom engine.
 pub fn (mut generator RandomGenerator) free() {
-	generator.rng.free()
+	unsafe {
+		generator.rng.free()
+	}
 }
 
 // snapshot captures the generator's exact raw PRNG state for replay.
