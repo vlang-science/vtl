@@ -722,7 +722,7 @@ pub fn (s &LinearWarmupLR[T]) next_lr(base_lr f64, step int) f64 {
 
 // LambdaLR multiplies the base learning rate by a user-supplied factor.
 pub struct LambdaLR[T] {
-	lr_lambda fn (int) f64
+	lr_lambda fn (int) f64 @[required]
 }
 
 // lambda_lr creates a LambdaLR scheduler. The callback receives the zero-based
@@ -743,7 +743,7 @@ pub fn (s &LambdaLR[T]) next_lr(base_lr f64, step int) f64 {
 // MultiplicativeLR multiplies the base rate by the cumulative product of
 // per-step factors.
 pub struct MultiplicativeLR[T] {
-	lr_lambda fn (int) f64
+	lr_lambda fn (int) f64 @[required]
 }
 
 // multiplicative_lr creates a MultiplicativeLR scheduler. The callback returns
