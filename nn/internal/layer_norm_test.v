@@ -112,3 +112,35 @@ fn test_layer_norm_backward_returns_each_individual_affine_gradient() ! {
 	assert math.abs(beta_only[1].get_nth(1) - (-0.3)) < 1e-12
 	assert math.abs(beta_only[1].get_nth(2) - 0.9) < 1e-12
 }
+
+fn test_layer_norm_forward_simd_parity_f32_and_f64() ! {
+	for cols in [3, 8, 17, 64, 71] {
+		rows := 4
+		mut vals32 := []f32{len: rows * cols}
+		mut vals64 := []f64{len: rows * cols}
+		for i in 0 .. vals32.len {
+			v := f64((i * 19) % 37 - 18) * 0.25
+			vals32[i] = f32(v)
+			vals64[i] = v
+		}
+		mut g32 := []f32{len: cols}
+		mut g64 := []f64{len: cols}
+		mut b32 := []f32{len: cols}
+		mut b64 := []f64{len: cols}
+		for i in 0 .. cols {
+			g := 0.5 + f64(i % 7) * 0.2
+			b := -0.3 + f64(i % 5) * 0.15
+			g32[i] = f32(g)
+			g64[i] = g
+			b32[i] = f32(b)
+			b64[i] = b
+		}
+		out32 := layer_norm_forward_shape[f32](vtl.from_array(vals32, [rows, cols])!,
+			vtl.from_array(g32, [cols])!, vtl.from_array(b32, [cols])!, [cols], 1e-5)!
+		out64 := layer_norm_forward_shape[f64](vtl.from_array(vals64, [rows, cols])!,
+			vtl.from_array(g64, [cols])!, vtl.from_array(b64, [cols])!, [cols], 1e-5)!
+		for i in 0 .. out32.size {
+			assert math.abs(f64(out32.get_nth(i)) - out64.get_nth(i)) < 1e-5
+		}
+	}
+}

@@ -1,6 +1,7 @@
 module vtl
 
 import math
+import simd
 
 // normalize_logsumexp_axes validates and sorts axes (supporting negative
 // indices), rejecting duplicates. An empty axes list selects every axis 0..rank-1.
@@ -322,6 +323,190 @@ fn log_softmax_slice(vals []f64, mut out []f64) {
 	}
 }
 
+@[inline]
+fn lse_f32x8_bits_to_i32x8(v simd.F32x8) simd.I32x8 {
+	mut r := simd.I32x8{}
+	$if @BACKEND == 'c' {
+		unsafe {
+			C.memcpy(&r, &v, int(sizeof(simd.I32x8)))
+		}
+	} $else {
+		arr := v.to_array()
+		mut out := [8]i32{}
+		for i in 0 .. 8 {
+			out[i] = i32(math.f32_bits(arr[i]))
+		}
+		r = simd.from_array_i32x8(out)
+	}
+	return r
+}
+
+@[inline]
+fn lse_i32x8_bits_to_f32x8(v simd.I32x8) simd.F32x8 {
+	mut r := simd.F32x8{}
+	$if @BACKEND == 'c' {
+		unsafe {
+			C.memcpy(&r, &v, int(sizeof(simd.F32x8)))
+		}
+	} $else {
+		arr := v.to_array()
+		mut out := [8]f32{}
+		for i in 0 .. 8 {
+			out[i] = math.f32_from_bits(u32(arr[i]))
+		}
+		r = simd.from_array_f32x8(out)
+	}
+	return r
+}
+
+@[inline]
+fn lse_simd_exp_nonpos_f32x8(x simd.F32x8) simd.F32x8 {
+	min_x := simd.splat_f32x8(f32(-88.02969193))
+	inv_ln2 := simd.splat_f32x8(f32(1.44269504088896341))
+	magic := simd.splat_f32x8(f32(12582912.0))
+	neg_ln2_hi := simd.splat_f32x8(f32(-0.693145751953125))
+	neg_ln2_lo := simd.splat_f32x8(f32(-1.428606765330187045e-6))
+	c1 := simd.splat_f32x8(f32(1.0))
+	c2 := simd.splat_f32x8(f32(0.4999999403953552))
+	c3 := simd.splat_f32x8(f32(0.1666652113199234))
+	c4 := simd.splat_f32x8(f32(0.04166838526725769))
+	c5 := simd.splat_f32x8(f32(0.008368674665689468))
+	c6 := simd.splat_f32x8(f32(0.001381447771564126))
+	bias := simd.splat_i32x8(i32(127))
+
+	xc := simd.select_f32x8(x.lt(min_x), min_x, x)
+	t := xc * inv_ln2 + magic
+	kf := t - magic
+	r := (xc + kf * neg_ln2_hi) + kf * neg_ln2_lo
+	r2 := r * r
+	p01 := c1 + r
+	p23 := c2 + c3 * r
+	p45 := c4 + c5 * r
+	p456 := p45 + c6 * r2
+	poly := p01 + r2 * (p23 + r2 * p456)
+	pow2k := lse_i32x8_bits_to_f32x8((lse_f32x8_bits_to_i32x8(t) + bias).shl(23))
+	return poly * pow2k
+}
+
+@[direct_array_access; inline]
+fn lse_load_f32x8(src []f32, offset int) simd.F32x8 {
+	$if @BACKEND == 'c' {
+		mut r := simd.F32x8{}
+		unsafe {
+			C.memcpy(&r, &f32(src.data) + offset, 32)
+		}
+		return r
+	} $else {
+		return simd.load_f32x8_at(src, offset)
+	}
+}
+
+@[direct_array_access; inline]
+fn lse_store_f32x8(mut dst []f32, offset int, v simd.F32x8) {
+	$if @BACKEND == 'c' {
+		unsafe {
+			C.memcpy(&f32(dst.data) + offset, &v, 32)
+		}
+	} $else {
+		v.store_at(mut dst, offset)
+	}
+}
+
+@[direct_array_access]
+fn log_softmax_last_axis_f32_simd(in_f32 []f32, rows int, n int, mut out_f32 []f32) {
+	if rows <= 0 || n < 8 || in_f32.len < rows * n || out_f32.len < rows * n {
+		return
+	}
+	mut in_buf := []f64{}
+	mut out_buf := []f64{}
+	for r in 0 .. rows {
+		base := r * n
+		mut m0 := lse_load_f32x8(in_f32, base)
+		mut c := 8
+		if n >= 16 {
+			mut m1 := lse_load_f32x8(in_f32, base + 8)
+			c = 16
+			for ; c + 16 <= n; c += 16 {
+				v0 := lse_load_f32x8(in_f32, base + c)
+				v1 := lse_load_f32x8(in_f32, base + c + 8)
+				m0 = simd.select_f32x8(m0.lt(v0), v0, m0)
+				m1 = simd.select_f32x8(m1.lt(v1), v1, m1)
+			}
+			m0 = simd.select_f32x8(m0.lt(m1), m1, m0)
+		}
+		for ; c + 8 <= n; c += 8 {
+			v0 := lse_load_f32x8(in_f32, base + c)
+			m0 = simd.select_f32x8(m0.lt(v0), v0, m0)
+		}
+		m_arr := m0.to_array()
+		mut max_val := m_arr[0]
+		for lane in 1 .. 8 {
+			if m_arr[lane] > max_val {
+				max_val = m_arr[lane]
+			}
+		}
+		for ; c < n; c++ {
+			v := in_f32[base + c]
+			if v > max_val {
+				max_val = v
+			}
+		}
+		mut use_fallback := !math.is_finite(f64(max_val))
+		mut exp_sum := f32(0.0)
+		if !use_fallback {
+			vmax := simd.splat_f32x8(max_val)
+			mut sum0 := simd.splat_f32x8(0.0)
+			mut sum1 := simd.splat_f32x8(0.0)
+			mut i := 0
+			for ; i + 16 <= n; i += 16 {
+				sum0 = sum0 + lse_simd_exp_nonpos_f32x8(lse_load_f32x8(in_f32, base + i) - vmax)
+				sum1 = sum1 + lse_simd_exp_nonpos_f32x8(lse_load_f32x8(in_f32, base + i + 8) - vmax)
+			}
+			for ; i + 8 <= n; i += 8 {
+				sum0 = sum0 + lse_simd_exp_nonpos_f32x8(lse_load_f32x8(in_f32, base + i) - vmax)
+			}
+			s_arr := (sum0 + sum1).to_array()
+			exp_sum = ((s_arr[0] + s_arr[1]) + (s_arr[2] + s_arr[3])) +
+				((s_arr[4] + s_arr[5]) + (s_arr[6] + s_arr[7]))
+			for ; i < n; i++ {
+				exp_sum += f32(math.exp(f64(in_f32[base + i] - max_val)))
+			}
+			if !(exp_sum > f32(1.0001)) || !math.is_finite(f64(exp_sum)) {
+				// Preserve exact NaN/Inf and tiny-tail log1p precision via f64 fallback.
+				use_fallback = true
+			}
+		}
+		if use_fallback {
+			if in_buf.len != n {
+				in_buf = []f64{len: n}
+				out_buf = []f64{len: n}
+			}
+			for k in 0 .. n {
+				in_buf[k] = f64(in_f32[base + k])
+			}
+			log_softmax_slice(in_buf, mut out_buf)
+			for k in 0 .. n {
+				out_f32[base + k] = f32(out_buf[k])
+			}
+			continue
+		}
+		log_sum := f32(math.log(f64(exp_sum)))
+		vmax := simd.splat_f32x8(max_val)
+		vlog := simd.splat_f32x8(log_sum)
+		mut j := 0
+		for ; j + 16 <= n; j += 16 {
+			lse_store_f32x8(mut out_f32, base + j, (lse_load_f32x8(in_f32, base + j) - vmax) - vlog)
+			lse_store_f32x8(mut out_f32, base + j + 8, (lse_load_f32x8(in_f32, base + j + 8) - vmax) - vlog)
+		}
+		for ; j + 8 <= n; j += 8 {
+			lse_store_f32x8(mut out_f32, base + j, (lse_load_f32x8(in_f32, base + j) - vmax) - vlog)
+		}
+		for ; j < n; j++ {
+			out_f32[base + j] = (in_f32[base + j] - max_val) - log_sum
+		}
+	}
+}
+
 // log_softmax computes log(softmax(t)) along `axis` for f32 or f64 tensors,
 // returning a new row-major tensor of identical shape.
 //
@@ -344,7 +529,7 @@ pub fn (t &Tensor[T]) log_softmax[T](axis int) !&Tensor[T] {
 			return error('log_softmax: axis ${axis} out of bounds for rank ${rank}')
 		}
 		checked_shape_size(t.shape, 'log_softmax')!
-		mut result := empty[T](t.shape.clone(), memory: .row_major)
+		mut result := empty_uninitialized_float[T](t.shape.clone(), memory: .row_major)
 		axis_len := t.shape[na]
 		if result.size == 0 || axis_len == 0 {
 			return result
@@ -352,6 +537,14 @@ pub fn (t &Tensor[T]) log_softmax[T](axis int) !&Tensor[T] {
 		// Fast path: dense row-major last axis
 		if na == rank - 1 && is_dense_linear(t) {
 			rows := result.size / axis_len
+			$if T is f32 {
+				if axis_len >= 8 {
+					in_f32 := unsafe { *(&[]f32(voidptr(&t.data.data))) }
+					mut out_f32 := unsafe { *(&[]f32(voidptr(&result.data.data))) }
+					log_softmax_last_axis_f32_simd(in_f32, rows, axis_len, mut out_f32)
+					return result
+				}
+			}
 			mut in_buf := []f64{len: axis_len}
 			mut out_buf := []f64{len: axis_len}
 			for r in 0 .. rows {

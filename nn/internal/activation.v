@@ -2,7 +2,6 @@ module internal
 
 import math
 import simd
-import vsl.float.float32 as vsl_f32
 import vsl.float.float64 as vsl_f64
 import vtl
 
@@ -852,6 +851,86 @@ pub fn softmax_cross_entropy[T](input &vtl.Tensor[T], target &vtl.Tensor[T]) !&v
 	return vtl.from_1d([vtl.cast[T](mean_loss)])
 }
 
+@[inline]
+fn f32x8_bits_to_i32x8(v simd.F32x8) simd.I32x8 {
+	mut r := simd.I32x8{}
+	$if @BACKEND == 'c' {
+		unsafe {
+			C.memcpy(&r, &v, int(sizeof(simd.I32x8)))
+		}
+	} $else {
+		arr := v.to_array()
+		mut out := [8]i32{}
+		for i in 0 .. 8 {
+			out[i] = i32(math.f32_bits(arr[i]))
+		}
+		r = simd.from_array_i32x8(out)
+	}
+	return r
+}
+
+@[inline]
+fn i32x8_bits_to_f32x8(v simd.I32x8) simd.F32x8 {
+	mut r := simd.F32x8{}
+	$if @BACKEND == 'c' {
+		unsafe {
+			C.memcpy(&r, &v, int(sizeof(simd.F32x8)))
+		}
+	} $else {
+		arr := v.to_array()
+		mut out := [8]f32{}
+		for i in 0 .. 8 {
+			out[i] = math.f32_from_bits(u32(arr[i]))
+		}
+		r = simd.from_array_f32x8(out)
+	}
+	return r
+}
+
+// simd_exp_f32x8 computes exp(x) across 8 f32 lanes in pure V using Cody-Waite
+// range reduction (x = k*ln(2) + r, |r| <= ln(2)/2), degree-6 minimax Estrin
+// polynomial evaluation, and two-step IEEE-754 exponent scaling. Clamped to
+// [-88.02969, 88.72284] with < 2e-7 max relative error across normal f32 range.
+@[inline]
+pub fn simd_exp_f32x8(x simd.F32x8) simd.F32x8 {
+	min_x := simd.splat_f32x8(f32(-88.02969193))
+	max_x := simd.splat_f32x8(f32(88.72283905))
+	inv_ln2 := simd.splat_f32x8(f32(1.44269504088896341))
+	magic := simd.splat_f32x8(f32(12582912.0)) // 1.5 * 2^23 (0x4b400000)
+	neg_ln2_hi := simd.splat_f32x8(f32(-0.693145751953125))
+	neg_ln2_lo := simd.splat_f32x8(f32(-1.428606765330187045e-6))
+	c1 := simd.splat_f32x8(f32(1.0))
+	c2 := simd.splat_f32x8(f32(0.4999999403953552))
+	c3 := simd.splat_f32x8(f32(0.1666652113199234))
+	c4 := simd.splat_f32x8(f32(0.04166838526725769))
+	c5 := simd.splat_f32x8(f32(0.008368674665689468))
+	c6 := simd.splat_f32x8(f32(0.001381447771564126))
+	magic_bits := simd.splat_i32x8(i32(0x4b400000))
+	bias := simd.splat_i32x8(i32(127))
+
+	// Use select so NaN lanes remain NaN instead of being replaced by bounds.
+	xc := simd.select_f32x8(x.lt(min_x), min_x, simd.select_f32x8(max_x.lt(x), max_x, x))
+	t := xc * inv_ln2 + magic
+	kf := t - magic
+	r := (xc + kf * neg_ln2_hi) + kf * neg_ln2_lo
+	r2 := r * r
+	p01 := c1 + r
+	p23 := c2 + c3 * r
+	p45 := c4 + c5 * r
+	p456 := p45 + c6 * r2
+	poly := p01 + r2 * (p23 + r2 * p456)
+
+	// Two-step 2^k scaling supports up to k=128 without intermediate overflow.
+	k := f32x8_bits_to_i32x8(t) - magic_bits
+	k1 := k.shr(1)
+	k2 := k - k1
+	pow2k1 := i32x8_bits_to_f32x8((k1 + bias).shl(23))
+	pow2k2 := i32x8_bits_to_f32x8((k2 + bias).shl(23))
+	underflow := xc.le(min_x)
+	res := (poly * pow2k1) * pow2k2
+	return simd.select_f32x8(underflow, simd.splat_f32x8(0.0), res)
+}
+
 // softmax_forward computes softmax along a specified dimension.
 pub fn softmax_forward[T](input &vtl.Tensor[T], dim int) !&vtl.Tensor[T] {
 	shape := input.shape
@@ -867,7 +946,12 @@ pub fn softmax_forward[T](input &vtl.Tensor[T], dim int) !&vtl.Tensor[T] {
 	}
 
 	size := input.size()
-	mut output := vtl.empty[T](shape, memory: .row_major)
+	mut output := &vtl.Tensor[T](unsafe { nil })
+	$if T is f32 || T is f64 {
+		output = vtl.empty_uninitialized_float[T](shape, memory: .row_major)
+	} $else {
+		output = vtl.empty[T](shape, memory: .row_major)
+	}
 	if size == 0 || n == 0 {
 		return output
 	}
@@ -882,110 +966,226 @@ pub fn softmax_forward[T](input &vtl.Tensor[T], dim int) !&vtl.Tensor[T] {
 }
 
 @[direct_array_access]
-fn softmax_forward_contiguous[T](in_data []T, rows int, n int, mut out_data []T) {
-	$if T is f32 {
-		in_f32 := unsafe { []f32(in_data) }
-		mut out_f32 := unsafe { []f32(out_data) }
-		for r in 0 .. rows {
-			base := r * n
-			if n <= 16 {
-				mut max_val := in_f32[base]
-				for c in 1 .. n {
-					v := in_f32[base + c]
-					if v > max_val {
-						max_val = v
-					}
-				}
-				mut exp_sum := f32(0)
-				for c in 0 .. n {
-					e := f32(math.exp(f64(in_f32[base + c] - max_val)))
-					out_f32[base + c] = e
-					exp_sum += e
-				}
-				inv_sum := f32(1.0) / exp_sum
-				for c in 0 .. n {
-					out_f32[base + c] *= inv_sum
-				}
-			} else {
-				mut max_val := in_f32[base]
-				if n >= 256 {
-					max_val = vsl_f32.max_unitary(in_f32[base..base + n])
-				} else {
-					for c in 1 .. n {
-						v := in_f32[base + c]
-						if v > max_val {
-							max_val = v
-						}
-					}
-				}
-				for c in 0 .. n {
-					out_f32[base + c] = in_f32[base + c] - max_val
-				}
-				vsl_f32.exp_unitary_to(mut out_f32[base..base + n], out_f32[base..base + n])
-				mut exp_sum := f32(0)
-				if n >= 256 {
-					exp_sum = vsl_f32.sum_unitary(out_f32[base..base + n])
-				} else {
-					for c in 0 .. n {
-						exp_sum += out_f32[base + c]
-					}
-				}
-				inv_sum := f32(1.0) / exp_sum
-				for c in 0 .. n {
-					out_f32[base + c] *= inv_sum
-				}
+fn softmax_row_f32_scalar_fallback(in_f32 []f32, mut out_f32 []f32, base int, n int) {
+	mut max_val := in_f32[base]
+	for c in 1 .. n {
+		v := in_f32[base + c]
+		if v > max_val || v != v {
+			max_val = v
+		}
+	}
+	mut exp_sum := 0.0
+	for c in 0 .. n {
+		e := math.exp(f64(in_f32[base + c]) - f64(max_val))
+		out_f32[base + c] = f32(e)
+		exp_sum += e
+	}
+	inv_sum := f32(1.0 / exp_sum)
+	for c in 0 .. n {
+		out_f32[base + c] *= inv_sum
+	}
+}
+
+@[direct_array_access]
+fn softmax_forward_f32_simd(in_f32 []f32, rows int, n int, mut out_f32 []f32) {
+	if rows <= 0 || n <= 0 || in_f32.len < rows * n || out_f32.len < rows * n {
+		return
+	}
+	// Hoist exp constants outside the row loop so the inner SIMD kernel stays fully inlined.
+	min_x := simd.splat_f32x8(f32(-88.02969193))
+	inv_ln2 := simd.splat_f32x8(f32(1.44269504088896341))
+	magic := simd.splat_f32x8(f32(12582912.0))
+	neg_ln2_hi := simd.splat_f32x8(f32(-0.693145751953125))
+	neg_ln2_lo := simd.splat_f32x8(f32(-1.428606765330187045e-6))
+	c1 := simd.splat_f32x8(f32(1.0))
+	c2 := simd.splat_f32x8(f32(0.4999999403953552))
+	c3 := simd.splat_f32x8(f32(0.1666652113199234))
+	c4 := simd.splat_f32x8(f32(0.04166838526725769))
+	c5 := simd.splat_f32x8(f32(0.008368674665689468))
+	c6 := simd.splat_f32x8(f32(0.001381447771564126))
+	bias := simd.splat_i32x8(i32(127))
+
+	for r in 0 .. rows {
+		base := r * n
+		if n < 8 {
+			softmax_row_f32_scalar_fallback(in_f32, mut out_f32, base, n)
+			continue
+		}
+		// Pass 1: find row maximum with 2x8 SIMD unrolling
+		mut m0 := rms_load_f32x8(in_f32, base)
+		mut c := 8
+		if n >= 16 {
+			mut m1 := rms_load_f32x8(in_f32, base + 8)
+			c = 16
+			for ; c + 16 <= n; c += 16 {
+				v0 := rms_load_f32x8(in_f32, base + c)
+				v1 := rms_load_f32x8(in_f32, base + c + 8)
+				m0 = simd.select_f32x8(m0.lt(v0), v0, m0)
+				m1 = simd.select_f32x8(m1.lt(v1), v1, m1)
+			}
+			m0 = simd.select_f32x8(m0.lt(m1), m1, m0)
+		}
+		for ; c + 8 <= n; c += 8 {
+			v0 := rms_load_f32x8(in_f32, base + c)
+			m0 = simd.select_f32x8(m0.lt(v0), v0, m0)
+		}
+		m_arr := m0.to_array()
+		mut max_val := m_arr[0]
+		for lane in 1 .. 8 {
+			if m_arr[lane] > max_val {
+				max_val = m_arr[lane]
 			}
 		}
+		for ; c < n; c++ {
+			v := in_f32[base + c]
+			if v > max_val {
+				max_val = v
+			}
+		}
+		if !math.is_finite(f64(max_val)) {
+			softmax_row_f32_scalar_fallback(in_f32, mut out_f32, base, n)
+			continue
+		}
+
+		// Pass 2: fused (x - max_val) -> inline vectorized exp -> store + sum
+		vmax := simd.splat_f32x8(max_val)
+		mut sum0 := simd.splat_f32x8(0.0)
+		mut sum1 := simd.splat_f32x8(0.0)
+		mut i := 0
+		for ; i + 16 <= n; i += 16 {
+			x0 := rms_load_f32x8(in_f32, base + i) - vmax
+			x1 := rms_load_f32x8(in_f32, base + i + 8) - vmax
+			xc0 := simd.select_f32x8(x0.lt(min_x), min_x, x0)
+			xc1 := simd.select_f32x8(x1.lt(min_x), min_x, x1)
+			t0 := xc0 * inv_ln2 + magic
+			t1 := xc1 * inv_ln2 + magic
+			kf0 := t0 - magic
+			kf1 := t1 - magic
+			r0 := (xc0 + kf0 * neg_ln2_hi) + kf0 * neg_ln2_lo
+			r1 := (xc1 + kf1 * neg_ln2_hi) + kf1 * neg_ln2_lo
+			r20 := r0 * r0
+			r21 := r1 * r1
+			p0 := (c1 + r0) + r20 * ((c2 + c3 * r0) + r20 * ((c4 + c5 * r0) + c6 * r20))
+			p1 := (c1 + r1) + r21 * ((c2 + c3 * r1) + r21 * ((c4 + c5 * r1) + c6 * r21))
+			e0 := p0 * i32x8_bits_to_f32x8((f32x8_bits_to_i32x8(t0) + bias).shl(23))
+			e1 := p1 * i32x8_bits_to_f32x8((f32x8_bits_to_i32x8(t1) + bias).shl(23))
+			rms_store_f32x8(mut out_f32, base + i, e0)
+			rms_store_f32x8(mut out_f32, base + i + 8, e1)
+			sum0 = sum0 + e0
+			sum1 = sum1 + e1
+		}
+		for ; i + 8 <= n; i += 8 {
+			x0 := rms_load_f32x8(in_f32, base + i) - vmax
+			xc0 := simd.select_f32x8(x0.lt(min_x), min_x, x0)
+			t0 := xc0 * inv_ln2 + magic
+			kf0 := t0 - magic
+			r0 := (xc0 + kf0 * neg_ln2_hi) + kf0 * neg_ln2_lo
+			r20 := r0 * r0
+			p0 := (c1 + r0) + r20 * ((c2 + c3 * r0) + r20 * ((c4 + c5 * r0) + c6 * r20))
+			e0 := p0 * i32x8_bits_to_f32x8((f32x8_bits_to_i32x8(t0) + bias).shl(23))
+			rms_store_f32x8(mut out_f32, base + i, e0)
+			sum0 = sum0 + e0
+		}
+		s_arr := (sum0 + sum1).to_array()
+		mut exp_sum := ((s_arr[0] + s_arr[4]) + (s_arr[1] + s_arr[5])) +
+			((s_arr[2] + s_arr[6]) + (s_arr[3] + s_arr[7]))
+		for ; i < n; i++ {
+			e := f32(math.exp(f64(in_f32[base + i] - max_val)))
+			out_f32[base + i] = e
+			exp_sum += e
+		}
+		if !(exp_sum > f32(0.0)) || !math.is_finite(f64(exp_sum)) {
+			softmax_row_f32_scalar_fallback(in_f32, mut out_f32, base, n)
+			continue
+		}
+
+		// Pass 3: normalize in-place while row is hot in L1d
+		inv_sum := f32(1.0) / exp_sum
+		vinv := simd.splat_f32x8(inv_sum)
+		mut j := 0
+		for ; j + 16 <= n; j += 16 {
+			rms_store_f32x8(mut out_f32, base + j, rms_load_f32x8(out_f32, base + j) * vinv)
+			rms_store_f32x8(mut out_f32, base + j + 8, rms_load_f32x8(out_f32, base + j + 8) * vinv)
+		}
+		for ; j + 8 <= n; j += 8 {
+			rms_store_f32x8(mut out_f32, base + j, rms_load_f32x8(out_f32, base + j) * vinv)
+		}
+		for ; j < n; j++ {
+			out_f32[base + j] *= inv_sum
+		}
+	}
+}
+
+@[direct_array_access]
+fn softmax_forward_contiguous[T](in_data []T, rows int, n int, mut out_data []T) {
+	$if T is f32 {
+		in_f32 := unsafe { *(&[]f32(voidptr(&in_data))) }
+		mut out_f32 := unsafe { *(&[]f32(voidptr(&out_data))) }
+		softmax_forward_f32_simd(in_f32, rows, n, mut out_f32)
 	} $else $if T is f64 {
-		in_f64 := unsafe { []f64(in_data) }
-		mut out_f64 := unsafe { []f64(out_data) }
+		in_f64 := unsafe { *(&[]f64(voidptr(&in_data))) }
+		mut out_f64 := unsafe { *(&[]f64(voidptr(&out_data))) }
 		for r in 0 .. rows {
 			base := r * n
+			row_in := in_f64[base..base + n]
+			mut row_out := unsafe { out_f64[base..base + n] }
 			if n <= 16 {
-				mut max_val := in_f64[base]
+				mut max_val := row_in[0]
 				for c in 1 .. n {
-					v := in_f64[base + c]
+					v := row_in[c]
 					if v > max_val {
 						max_val = v
 					}
 				}
 				mut exp_sum := 0.0
 				for c in 0 .. n {
-					e := math.exp(in_f64[base + c] - max_val)
-					out_f64[base + c] = e
+					e := math.exp(row_in[c] - max_val)
+					row_out[c] = e
 					exp_sum += e
 				}
 				inv_sum := 1.0 / exp_sum
 				for c in 0 .. n {
-					out_f64[base + c] *= inv_sum
+					row_out[c] *= inv_sum
 				}
 			} else {
-				mut max_val := in_f64[base]
-				if n >= 256 {
-					max_val = vsl_f64.max_unitary(in_f64[base..base + n])
-				} else {
-					for c in 1 .. n {
-						v := in_f64[base + c]
-						if v > max_val {
-							max_val = v
-						}
+				mut m0 := simd.load_f64x4_at(row_in, 0)
+				mut c := 4
+				for ; c + 4 <= n; c += 4 {
+					m0 = m0.maximum(simd.load_f64x4_at(row_in, c))
+				}
+				mut max_val := m0.max()
+				for ; c < n; c++ {
+					v := row_in[c]
+					if v > max_val {
+						max_val = v
 					}
 				}
-				for c in 0 .. n {
-					out_f64[base + c] = in_f64[base + c] - max_val
+				vmax := simd.splat_f64x4(max_val)
+				mut i := 0
+				for ; i + 4 <= n; i += 4 {
+					(simd.load_f64x4_at(row_in, i) - vmax).store_at(mut row_out, i)
 				}
-				vsl_f64.exp_unitary_to(mut out_f64[base..base + n], out_f64[base..base + n])
-				mut exp_sum := 0.0
-				if n >= 256 {
-					exp_sum = vsl_f64.sum_unitary(out_f64[base..base + n])
-				} else {
-					for c in 0 .. n {
-						exp_sum += out_f64[base + c]
-					}
+				for ; i < n; i++ {
+					row_out[i] = row_in[i] - max_val
+				}
+				vsl_f64.exp_unitary_to(mut row_out, row_out)
+				mut s0 := simd.splat_f64x4(0.0)
+				mut k := 0
+				for ; k + 4 <= n; k += 4 {
+					s0 = s0 + simd.load_f64x4_at(row_out, k)
+				}
+				mut exp_sum := s0.sum()
+				for ; k < n; k++ {
+					exp_sum += row_out[k]
 				}
 				inv_sum := 1.0 / exp_sum
-				for c in 0 .. n {
-					out_f64[base + c] *= inv_sum
+				vinv := simd.splat_f64x4(inv_sum)
+				mut j := 0
+				for ; j + 4 <= n; j += 4 {
+					(simd.load_f64x4_at(row_out, j) * vinv).store_at(mut row_out, j)
+				}
+				for ; j < n; j++ {
+					row_out[j] *= inv_sum
 				}
 			}
 		}

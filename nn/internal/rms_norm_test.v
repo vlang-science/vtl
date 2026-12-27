@@ -96,3 +96,45 @@ fn test_rms_norm_forward_f32_large_contiguous_matches_f64() ! {
 		assert math.abs(f64(out32.get_nth(i)) - out64.get_nth(i)) < 1e-5
 	}
 }
+
+fn test_rms_norm_forward_f32_simd_parity_odd_even_and_extreme() ! {
+	// Exercise odd, non-power-of-two, 64-lane register-resident, and wide (>64) shapes
+	for cols in [1, 7, 8, 15, 16, 31, 33, 64, 65, 128, 131] {
+		rows := 5
+		mut vals32 := []f32{len: rows * cols}
+		mut vals64 := []f64{len: rows * cols}
+		for i in 0 .. vals32.len {
+			v := f64((i * 23) % 41 - 20) * 0.175
+			vals32[i] = f32(v)
+			vals64[i] = v
+		}
+		mut w32 := []f32{len: cols}
+		mut w64 := []f64{len: cols}
+		for i in 0 .. cols {
+			w := 0.25 + f64(i % 11) * 0.15
+			w32[i] = f32(w)
+			w64[i] = w
+		}
+		x32 := vtl.from_array(vals32, [rows, cols])!
+		x64 := vtl.from_array(vals64, [rows, cols])!
+		wt32 := vtl.from_array(w32, [cols])!
+		wt64 := vtl.from_array(w64, [cols])!
+		out_w32 := rms_norm_forward[f32](x32, wt32, [cols], 1e-5)!
+		out_w64 := rms_norm_forward[f64](x64, wt64, [cols], 1e-5)!
+		out_nw32 := rms_norm_forward[f32](x32, unsafe { nil }, [cols], 1e-5)!
+		out_nw64 := rms_norm_forward[f64](x64, unsafe { nil }, [cols], 1e-5)!
+		for i in 0 .. out_w32.size {
+			assert math.abs(f64(out_w32.get_nth(i)) - out_w64.get_nth(i)) < 1e-6
+			assert math.abs(f64(out_nw32.get_nth(i)) - out_nw64.get_nth(i)) < 1e-6
+		}
+	}
+	// Overflow guard: large magnitude inputs where f32 squaring overflows 3.4e38
+	mut big := []f32{len: 64, init: f32(1.0e20)}
+	mut big64 := []f64{len: 64, init: 1.0e20}
+	out_big32 := rms_norm_forward[f32](vtl.from_array(big, [1, 64])!, unsafe { nil }, [64], 1e-5)!
+	out_big64 := rms_norm_forward[f64](vtl.from_array(big64, [1, 64])!, unsafe { nil }, [64], 1e-5)!
+	for i in 0 .. 64 {
+		assert math.is_finite(f64(out_big32.get_nth(i)))
+		assert math.abs(f64(out_big32.get_nth(i)) - out_big64.get_nth(i)) < 1e-5
+	}
+}

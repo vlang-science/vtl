@@ -65,8 +65,7 @@ pub fn tensor[T](init T, shape []int, params TensorData) &Tensor[T] {
 
 // empty_uninitialized_float allocates writable f32/f64 storage without clearing it.
 // Callers must initialize every element before exposing or reading the tensor.
-
-fn empty_uninitialized_float[T](shape []int, params TensorData) &Tensor[T] {
+pub fn empty_uninitialized_float[T](shape []int, params TensorData) &Tensor[T] {
 	$if T is f32 || T is f64 {
 		size := size_from_shape(shape)
 		mut values := []T{cap: size}
