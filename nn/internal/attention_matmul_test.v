@@ -99,6 +99,54 @@ fn test_attention_matmul_keeps_a_true_overflow() {
 	}
 }
 
+// For an integer element type the scale is applied to the sum in f64 and the result is cast.
+// A scale below 1 cast to the type by itself is 0, which would zero every element.
+fn test_attention_matmul_scales_integer_sums_in_f64() {
+	for kind in [AttentionProduct.nn, .nt, .tn] {
+		// A = diag(10, 20), B = [[10, 3], [0, 20]]: the product depends on the kind.
+		want := match kind {
+			.nn { [50, 15, 0, 200] }
+			.nt { [50, 0, 30, 200] }
+			.tn { [50, 15, 0, 200] }
+		}
+		mut c := []int{len: 4}
+		attention_matmul[int](kind, [10, 0, 0, 20], [10, 3, 0, 20], 2, 2, 2, 0.5, mut
+			c)
+		assert c == want, '${kind} int: got ${c}, want ${want}'
+		mut wide := []i64{len: 4}
+		attention_matmul[i64](kind, [i64(10), 0, 0, 20], [i64(10), 3, 0, 20], 2, 2, 2,
+			0.5, mut wide)
+		assert wide == want.map(i64(it)), '${kind} i64: got ${wide}, want ${want}'
+		// 1 / sqrt(2) truncates: 100 * 0.7071 is 70, 400 * 0.7071 is 282.
+		mut root := []int{len: 4}
+		attention_matmul[int](kind, [10, 0, 0, 20], [10, 0, 0, 20], 2, 2, 2, 1.0 / math.sqrt(2.0), mut
+			root)
+		assert root == [70, 0, 0, 282], '${kind} int root: got ${root}'
+		mut plain := []int{len: 4}
+		attention_matmul[int](kind, [10, 0, 0, 20], [10, 0, 0, 20], 2, 2, 2, 1.0, mut
+			plain)
+		assert plain == [100, 0, 0, 400], '${kind} int unscaled: got ${plain}'
+	}
+}
+
+// An integer sum can be outside the element type's range while the scaled result fits: the sum
+// and the scaling are in f64, and only the result is cast.
+fn test_attention_matmul_integer_sum_outside_the_type() {
+	scale := 1.0 / math.sqrt(2.0)
+	for kind in [AttentionProduct.nn, .nt, .tn] {
+		// 16 * 16 = 256 is above u8's 255; 256 * 0.7071 is 181.
+		mut small := []u8{len: 4}
+		attention_matmul[u8](kind, [u8(16), 0, 0, 16], [u8(16), 0, 0, 16], 2, 2, 2, scale, mut
+			small)
+		assert small == [u8(181), 0, 0, 181], '${kind} u8: got ${small}'
+		// 50000 * 50000 = 2.5e9 is above i32's 2147483647; 2.5e9 * 0.7071 is 1767766952.
+		mut wide := []i32{len: 4}
+		attention_matmul[i32](kind, [i32(50000), 0, 0, 50000], [i32(50000), 0, 0, 50000],
+			2, 2, 2, scale, mut wide)
+		assert wide == [i32(1767766952), 0, 0, 1767766952], '${kind} i32: got ${wide}'
+	}
+}
+
 // Ordinary elements are the BLAS result times the scale.
 fn test_attention_matmul_scales_ordinary_products() {
 	for kind in ['nn', 'nt', 'tn'] {

@@ -263,6 +263,58 @@ fn test_attention_kernel_matches_reference_on_strided_input() ! {
 	check_attention_kernel[f32](2, 5, 6, 3, true, 1e-4)!
 }
 
+// check_attention_integer compares the kernel with the reference for an integer element type,
+// exactly. The weights are the identity and each token's score with itself is far above its
+// score with the other token, so the output is the input.
+fn check_attention_integer[T](values []T, seq_len int, embed_dim int, num_heads int) ! {
+	label := 'integer s${seq_len} e${embed_dim} h${num_heads}'
+	mut identity := []T{len: embed_dim * embed_dim}
+	for i in 0 .. embed_dim {
+		identity[i * embed_dim + i] = T(1)
+	}
+	mut grad_values := []T{len: values.len}
+	for i in 0 .. grad_values.len {
+		grad_values[i] = T(i + 1)
+	}
+	shape := [1, seq_len, embed_dim]
+	input := vtl.from_array(values, shape)!
+	grad := vtl.from_array(grad_values, shape)!
+	w := vtl.from_array(identity, [embed_dim, embed_dim])!
+
+	want := reference_forward[T](input, w, w, w, w, num_heads)!
+	assert want.output.to_array() == values, '${label}: the reference output is not the input'
+	got := internal.attention_cpu_forward[T](input, w, w, w, w, num_heads)!
+	assert got.attn_weights.to_array() == want.weights.to_array(), '${label} weights: got ${got.attn_weights.to_array()}'
+	assert got.output.to_array() == values, '${label} output: got ${got.output.to_array()}'
+
+	want_grads := reference_backward[T](grad, input, w, w, w, w, want, num_heads)
+	got_grads := internal.attention_cpu_backward[T](grad, input, w, w, w, w, got.q, got.k,
+		got.v, got.attn_weights, got.merged, num_heads)!
+	names := ['d_input', 'd_w_q', 'd_w_k', 'd_w_v', 'd_w_o']
+	assert got_grads.len == names.len
+	mut nonzero := 0
+	for i, name in names {
+		assert got_grads[i].to_array() == want_grads[i].to_array(), '${label} ${name}: got ${got_grads[i].to_array()}, want ${want_grads[i].to_array()}'
+		nonzero += want_grads[i].to_array().filter(it != T(0)).len
+	}
+	assert nonzero > 0, '${label}: every reference gradient is zero'
+}
+
+// With an integer element type the score scale 1 / sqrt(head_dim) is below 1 as soon as a
+// head has two features; cast to the type by itself it is 0.
+fn test_attention_kernel_matches_reference_for_integer_types() ! {
+	check_attention_integer[int]([10, 0, 0, 20], 2, 2, 1)!
+	check_attention_integer[i64]([i64(10), 0, 0, 20], 2, 2, 1)!
+	check_attention_integer[int]([10, 0, 0, 30, 0, 20, 40, 0], 2, 4, 2)!
+}
+
+// A token's product with itself is outside the element type's range here, 256 for u8 and 2.5e9
+// for i32, while its score, the product times 1 / sqrt(2), fits.
+fn test_attention_kernel_matches_reference_when_an_integer_sum_leaves_the_type() ! {
+	check_attention_integer[u8]([u8(16), 0, 0, 16], 2, 2, 1)!
+	check_attention_integer[i32]([i32(50000), 0, 0, 50000], 2, 2, 1)!
+}
+
 // check_attention_layer_backprop runs the layer and backprop with `requires` saying which of
 // input, w_q, w_k, w_v and w_o take a gradient, and compares each of those gradients with the
 // reference. The layer must hand the kernel's five gradients to the right variables.

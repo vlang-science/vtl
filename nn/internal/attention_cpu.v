@@ -73,32 +73,51 @@ fn attention_not_finite[T](x T) bool {
 // attention_matmul stores `scale` times the product named by `kind` in `c`, a row-major
 // `[m, n]` block. `a` and `b` are row-major with the shapes `AttentionProduct` gives.
 //
-// BLAS sums in `T`. There a sum can overflow although the scaled result fits, and products
-// of opposite sign can add +inf and -inf into NaN. An element that comes back NaN or
-// infinite is therefore summed again in f64, scaled, and only then cast to `T`.
+// For a float `T`, BLAS sums in `T`. There a sum can overflow although the scaled result fits,
+// and products of opposite sign can add +inf and -inf into NaN. An element that comes back NaN
+// or infinite is therefore summed again in f64, scaled, and only then cast to `T`.
+//
+// For an integer `T` every element is summed and scaled in f64 and cast once, without BLAS. A
+// sum can be outside the type's range while the scaled result fits, and a scale below 1, such
+// as 1 / sqrt(head_dim), is 0 once cast to the type by itself.
 @[direct_array_access]
 fn attention_matmul[T](kind AttentionProduct, a []T, b []T, m int, n int, k int, scale f64, mut c []T) {
-	match kind {
-		.nn { matmul_nn_blas[T](a, b, m, n, k, mut c) }
-		.nt { matmul_nt_blas[T](a, b, m, n, k, mut c) }
-		.tn { matmul_tn_blas[T](a, b, m, n, k, mut c) }
-	}
-	scale_t := vtl.cast[T](scale)
-	for i in 0 .. m {
-		for j in 0 .. n {
-			if attention_not_finite[T](c[i * n + j]) {
-				mut sum := f64(0)
-				for p in 0 .. k {
-					a_value := if kind == .tn { a[p * m + i] } else { a[i * k + p] }
-					b_value := if kind == .nt { b[j * k + p] } else { b[p * n + j] }
-					sum += f64(a_value) * f64(b_value)
+	$if T is $float {
+		match kind {
+			.nn { matmul_nn_blas[T](a, b, m, n, k, mut c) }
+			.nt { matmul_nt_blas[T](a, b, m, n, k, mut c) }
+			.tn { matmul_tn_blas[T](a, b, m, n, k, mut c) }
+		}
+		scale_t := vtl.cast[T](scale)
+		for i in 0 .. m {
+			for j in 0 .. n {
+				if attention_not_finite[T](c[i * n + j]) {
+					c[i * n + j] = attention_matmul_element_f64[T](kind, a, b, m, n, k, i, j, scale)
+				} else if scale != 1.0 {
+					c[i * n + j] *= scale_t
 				}
-				c[i * n + j] = vtl.cast[T](sum * scale)
-			} else if scale != 1.0 {
-				c[i * n + j] *= scale_t
+			}
+		}
+	} $else {
+		for i in 0 .. m {
+			for j in 0 .. n {
+				c[i * n + j] = attention_matmul_element_f64[T](kind, a, b, m, n, k, i, j, scale)
 			}
 		}
 	}
+}
+
+// attention_matmul_element_f64 returns element `[i, j]` of `scale` times the product named by
+// `kind`: the sum and the scaling are in f64, and the result is cast to `T` once.
+@[direct_array_access]
+fn attention_matmul_element_f64[T](kind AttentionProduct, a []T, b []T, m int, n int, k int, i int, j int, scale f64) T {
+	mut sum := f64(0)
+	for p in 0 .. k {
+		a_value := if kind == .tn { a[p * m + i] } else { a[i * k + p] }
+		b_value := if kind == .nt { b[j * k + p] } else { b[p * n + j] }
+		sum += f64(a_value) * f64(b_value)
+	}
+	return vtl.cast[T](sum * scale)
 }
 
 // attention_softmax_row_f64 writes row `i` of the score gradient of one head into
