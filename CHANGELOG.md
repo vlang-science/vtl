@@ -7,7 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-beta.8] - 2026-12-28
+
 ### Added
+- Lockstep beta release paired with `vsl@v0.2.0-beta.8` and V `0.5.3` master (`d339825c96`).
+- `core`: axis-aware `logsumexp`, `logsumexp_masked`, and `log_softmax`.
+- `creation`: unified device and memory options for tensor creation helpers.
+- `interop`: explicit tensor array copy and view APIs.
+- `optim`: warmup and composable learning-rate schedulers with optimizer LR accessors.
+- `docs`: verified 30-second quick start in `README.md` and canonical `vlang-science/llama.v`
+  attribution link.
+
+### Changed
+- Upgraded V toolchain to `0.5.3` master (`d339825c96`), adopting `vlib/simd` and
+  `sync.parallel_for`.
+- Migrated tooling and benchmark orchestrators to V (`.vsh`).
+
+### Fixed
+- `math`: preserved small contributions in `logaddexp2`.
+
+### Performance
+- `nn`: vectorized `RMSNorm`, `LayerNorm`, `Softmax`, and `log_softmax` with `vlib/simd`.
+
+## [0.2.0-beta.7] - 2026-12-11
+
+### Added
+- Lockstep beta release paired with `vsl@v0.2.0-beta.7`.
 - Organization standards parity: `SECURITY.md`, `MAINTAINERS.md`, `CHANGELOG.md`,
   `CITATION.cff`, `CODE_OF_CONDUCT.md`, consolidated `benchmarks/RESULTS.md`, `Makefile`,
   `--skip-examples` / `--examples-only` in `bin/test`, SHA-pinned secondary workflows,

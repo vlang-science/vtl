@@ -9,8 +9,8 @@ authors:
 repository-code: "https://github.com/vlang-science/vtl"
 url: "https://vlang-science.github.io/vtl/"
 license: MIT
-version: "0.2.0-beta.6"
-date-released: "2026-12-10"
+version: "0.2.0-beta.8"
+date-released: "2026-12-28"
 keywords:
   - vlang
   - tensor-library
