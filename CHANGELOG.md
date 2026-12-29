@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-beta.9] - 2026-12-29
+
+### Performance
+- `nn`: moved `MultiHeadAttentionLayer` CPU forward and backward passes to a BLAS GEMM-backed
+  kernel (`nn/internal/attention_cpu.v`), delivering ~2,000x-3,100x speedups while preserving
+  finite f32 overflow recovery via f64 recomputation and exact integer-type scaling (#1095,
+  by `@quaesitor-scientiam`).
+
+### Added
+- Lockstep beta release paired with `vsl@v0.2.0-beta.9`.
+- `nn`: added comprehensive reference tests covering the f32 overflow fallback paths in the
+  attention kernel (#1096, by `@quaesitor-scientiam`).
+
 ## [0.2.0-beta.8] - 2026-12-28
 
 ### Added
