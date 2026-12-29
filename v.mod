@@ -1,8 +1,8 @@
 Module {
 	name: 'vtl'
 	description: 'The V Tensor Library'
-	version: '0.2.0-beta.7'
+	version: '0.2.0-beta.8'
 	license: 'MIT'
 	repo_url: 'https://github.com/vlang-science/vtl'
-	dependencies: ['vsl@v0.2.0-beta.7']
+	dependencies: ['vsl@v0.2.0-beta.8']
 }
