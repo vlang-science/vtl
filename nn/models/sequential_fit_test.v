@@ -1,10 +1,12 @@
 module models
 
 import math
+import rand
 import vtl
 import vtl.nn.optimizers
 
 fn test_sequential_silu_gradcheck_finite_diff() ! {
+	rand.seed([u32(42), 1337])
 	mut model := sequential[f64]()
 	model.input([2])
 	model.linear(4)
@@ -51,6 +53,7 @@ fn test_sequential_silu_gradcheck_finite_diff() ! {
 }
 
 fn test_sequential_fit_xor_convergence() ! {
+	rand.seed([u32(42), 1337])
 	mut model := sequential[f64]()
 	model.input([2])
 	model.linear(8)
