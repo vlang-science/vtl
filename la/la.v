@@ -14,6 +14,14 @@ pub fn dot[T](a &vtl.Tensor[T], b &vtl.Tensor[T]) !&vtl.Tensor[f64] {
 	} else if a.size != b.size {
 		return error('Tensors must have the same shape')
 	}
+	$if T is f64 {
+		if a.is_row_major_contiguous() && b.is_row_major_contiguous()
+			&& a.data.data.len == a.size && b.data.data.len == b.size {
+			aa := unsafe { *(&[]f64(voidptr(&a.data.data))) }
+			bb := unsafe { *(&[]f64(voidptr(&b.data.data))) }
+			return vtl.from_1d([vsl_la.vector_dot(aa, bb)])
+		}
+	}
 	res := vsl_la.vector_dot(tensor_to_f64_array[T](a), tensor_to_f64_array[T](b))
 	return vtl.from_1d([res])
 }
@@ -151,6 +159,27 @@ pub fn matmul[T](a &vtl.Tensor[T], b &vtl.Tensor[T]) !&vtl.Tensor[T] {
 		return error('Invalid shapes for matrix multiplication ${a.shape} and ${b.shape}')
 	}
 	mut dm := vsl_la.Matrix.new[f64](a.shape[0], b.shape[1])
+	$if T is f64 {
+		if a.is_row_major_contiguous() && b.is_row_major_contiguous()
+			&& a.data.data.len == a.size && b.data.data.len == b.size {
+			aa := unsafe { *(&[]f64(voidptr(&a.data.data))) }
+			bb := unsafe { *(&[]f64(voidptr(&b.data.data))) }
+			mam := vsl_la.Matrix.raw(a.shape[0], a.shape[1], aa)
+			mbm := vsl_la.Matrix.raw(b.shape[0], b.shape[1], bb)
+			vsl_la.matrix_matrix_mul(mut dm, 1.0, mam, mbm)
+			return &vtl.Tensor[T]{
+				data:    unsafe {
+					&storage.CpuStorage[T](&storage.CpuStorage[f64]{
+						data: dm.data
+					})
+				}
+				memory:  .row_major
+				size:    a.shape[0] * b.shape[1]
+				shape:   [a.shape[0], b.shape[1]]
+				strides: [b.shape[1], 1]
+			}
+		}
+	}
 	mam := vsl_la.Matrix.raw(a.shape[0], a.shape[1], tensor_to_f64_array[T](a))
 	mbm := vsl_la.Matrix.raw(b.shape[0], b.shape[1], tensor_to_f64_array[T](b))
 	vsl_la.matrix_matrix_mul(mut dm, 1.0, mam, mbm)
