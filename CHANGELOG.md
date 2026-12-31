@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-beta.10] - 2026-12-31
+
+### Added
+- Lockstep beta release paired with `vsl@v0.2.0-beta.10`.
+- `inplace_ops.v`: Added 4-wide unrolled contiguous in-place tensor ops
+  `add_inplace`, `sub_inplace`, `mul_inplace`, `div_inplace`, `scale_inplace`,
+  and `axpy_inplace` with non-contiguous fallback and shape mismatch checks
+  (#1098).
+- `nn/models/sequential_fit.v`: Added `silu()` alias for `swish()`, full-batch
+  `fit(x, y, mut params, step_fn, config)` with optional L2 gradient clipping,
+  and mode-preserving `evaluate(x, y)` (#1098).
+
+### Performance
+- `la/la.v`: Added zero-copy contiguous row-major `f64` fast paths in `la.dot`
+  and 2D `la.matmul`, removing two full heap allocations and copies per call
+  (#1098).
+
+### Fixed
+- `nn/models/sequential_fit_test.v`: Seeded RNG deterministically
+  (`rand.seed([u32(42), 1337])`) to eliminate unlucky XOR initialization
+  flakiness (#1101).
+
 ## [0.2.0-beta.9] - 2026-12-29
 
 ### Performance
