@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
+Graduates the `0.2.0-beta.*` series (`v0.2.0-beta.1` through `v0.2.0-beta.10`) to the
+first stable `v0.2.0` release, paired in lockstep with `vlang-science/vsl` `v0.2.0`
+(`dependencies: ['vsl@v0.2.0']`).
+
+### Highlights
+- **Zero-Copy Linear Algebra & In-Place Ops**: Contiguous row-major `f64` zero-copy fast
+  paths in `la.dot` and 2D `la.matmul` (eliminating heap copies per call), complex
+  LU/Cholesky factorizations (`la`), and 4-wide unrolled contiguous `*_inplace` tensor
+  ops (`add_inplace`, `sub_inplace`, `mul_inplace`, `div_inplace`, `scale_inplace`,
+  `axpy_inplace`) with non-contiguous fallback and shape mismatch checks.
+- **Neural Networks, Attention & Inference**: `Sequential.silu()` alias, full-batch
+  `fit(x, y, mut params, step_fn, config)` with optional L2 gradient clipping,
+  mode-preserving `evaluate(x, y)`, BLAS GEMM-backed `MultiHeadAttentionLayer` CPU
+  forward/backward kernel (~2,000x-3,100x faster with finite f32 overflow recovery via
+  f64 recomputation), SIMD-vectorized `RMSNorm`/`LayerNorm`/`Softmax`/`log_softmax`,
+  and GGUF v2/v3 metadata reader with `Q4_0`/`Q8_0` KV-cache inference bridge.
+- **Core Tensors, Autograd & Optimizers**: Stable `Tensor[T]`, reverse-mode `autograd`
+  with retained-graph backward pass, axis-aware `logsumexp`/`logsumexp_masked`/
+  `log_softmax`, unified device/memory creation options, explicit interop array copy/view
+  APIs, warmup and composable LR schedulers with optimizer LR accessors, Safetensors and
+  `.npy`/`.npz` I/O, and optional CUDA/Vulkan/OpenCL GPU compute kernels.
+- **Toolchain & Standards**: Upgraded to V `0.5.3` (`vlib/simd`, `sync.parallel_for`),
+  migrated tooling to `.vsh`, verified 30-second README quick start, matched `vs_numpy`
+  benchmark matrix, and organization governance docs (`SECURITY.md`, `MAINTAINERS.md`,
+  `CITATION.cff`, `CODE_OF_CONDUCT.md`).
+
+### Changed
+- Graduated from `0.2.0-beta.10` to stable `0.2.0`, paired in lockstep with `vsl@v0.2.0`.
+
+### Testing
+- `nn/layers`: Added SIMD-boundary gradient tests for normalization layers (#1104, #1092).
+
 ## [0.2.0-beta.10] - 2026-12-31
 
 ### Added
