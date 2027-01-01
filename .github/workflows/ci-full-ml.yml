@@ -48,7 +48,7 @@ jobs:
           repository: vlang-science/vsl
           path: vsl
 
-      - uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
+      - uses: vlang/setup-v@b3b98e362e93a348dfa80173074973183f8c0683
         id: uses_setup_v_663cc08827d1fc0532ee755b4dedbb183c11d06a_v1_7
         if: ${{ success() && !cancelled() && steps.uses_checkout_v4_2.outcome == 'success' }}
         with:
