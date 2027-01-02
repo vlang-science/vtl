@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2027-01-02
+
+Paired patch release in lockstep with `vlang-science/vsl` `v0.2.1`
+(`dependencies: ['vsl@v0.2.1']`).
+
+### Added
+- `autograd/arena_scope.c.v`: Adopted V stdlib `vlib/arena` via
+  `autograd.StepArena` (`run_step`, `temp_step`, `reset`, `used`, `capacity`,
+  `owns`, `free`) for step-scoped scratch memory without GC pressure (#1109).
+
 ## [0.2.0] - 2027-01-01
 
 Graduates the `0.2.0-beta.*` series (`v0.2.0-beta.1` through `v0.2.0-beta.10`) to the
